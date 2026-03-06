@@ -1,0 +1,440 @@
+---
+alwaysApply: false
+---
+# Gameplay Probability System Instructions
+
+ARCHIVE 프로젝트의 확률 기반 게임플레이 시스템 구현 규칙. 퍼즐 결과, 랜덤 이벤트, 분기 등 모든 확률 결정을 일관되게 관리합니다.
+
+> [!CRITICAL]
+> **확률 롤 단일 책임 주체 (Single Responsibility for Probability Roll)**
+> 
+> **MUST**: 모든 확률 롤은 반드시 Room Manager의 `Roll[Context]Result()` 함수를 통해서만 수행되어야 합니다.
+> 
+> **MUST NOT**: 다음 방식으로 직접 난수 생성을 절대 금지합니다.
+> - Blueprint: `Random Float`, `Random Integer` 노드 직접 사용 (Stream 없는 전역 랜덤)
+> - C++: `FMath::Rand()`, `FMath::RandRange()`, `FMath::FRand()` 직접 호출 (전역 랜덤)
+> - 개별 Actor/Puzzle에서 독립적인 `FRandomStream` 생성 및 사용
+> - Room Manager 외부에서 `Random Float from Stream`, `Random Integer from Stream` 노드 사용
+> 
+> **WHY**: 재현성 보장(단일 시드 제어), 디버그 용이성(통합 로그), 치트/테스트 지원(중앙 강제 결과)
+> 
+> **EXCEPTION**: 렌더링 랜덤(파티클, 머티리얼 노이즈), Niagara/Material GPU 랜덤은 허용
+
+---
+
+## 1. 핵심 규칙 (Core Rules)
+
+### 1.1 목적
+
+**일관성**: 모든 확률 계산이 동일한 패턴 사용, **재현성**: 시드 고정으로 테스트/디버그 가능, **밸런싱**: Data Asset으로 확률 조정
+
+**적용**: Room Manager, Puzzle 로직, Event System, Loot/Reward System  
+**제외**: 렌더링 랜덤, 애니메이션 블렌드, 프로시저럴 생성
+
+---
+
+### 1.2 RandomStream 사용 (UE5 표준)
+
+**WHY**: 시드 제어 가능(재현성), 독립 난수 생성기, 테스트 용이
+
+**Blueprint**:
+```
+변수 타입: RandomStream (구조체)
+초기화: Set Random Stream Seed (노드)
+난수 생성: Random Float from Stream, Random Integer from Stream
+```
+
+**일반 Random 함수와 차이**:
+```
+❌ Random Float: 전역 시드, 제어 불가, 재현 불가
+✅ Random Float from Stream: Stream별 독립 시드, 재현 가능
+```
+
+---
+
+### 1.3 확률 결과 Enum 명명
+
+**Format**: `E[Context]Result`
+
+**예시**:
+```cpp
+EPuzzleResult { Success, Failure, Special }
+EInteractionResult { ResultA, ResultB, ResultC }
+ERewardResult { Common, Rare, Epic }
+
+구체적 예시 (Room 구현 시):
+EGiftBoxResult { CatAlive, CatDead, Censored }
+```
+
+---
+
+### 1.4 Seed 관리 전략
+
+**Debug**: 고정 시드 `12345` (IsWithEditor), 재현 가능  
+**Release**: 시간 기반 `GetTimeSeconds * 1000000`, 매번 다른 결과  
+**SaveGame** (선택적): 중요 분기만, `ProbabilitySeed: int32` + `RollCounter: int32` + `ScopeKey: FString`
+
+**기본 정책**:
+- Room 단위 RandomStream 유지
+- 세이브/로드 시 시드 저장 안 함 (기본값)
+- 디버그 모드 자동 전환 (IsWithEditor)
+
+---
+
+### 1.5 재현성 범위 정책
+
+> [!CRITICAL]
+> **세션 내 재현 (Session-Local Reproducibility)**: 게임 세션 시작~종료까지만 재현 보장. Save/Load 후에는 재현 보장 안 함 (기본값).
+
+**MUST**:
+1. BeginPlay에서 시드 1회만 설정
+2. Debug: 고정 시드, Release: 시간 기반 시드
+3. Roll 함수 내 시드 재설정 금지
+
+**EXCEPTION** (Save/Load 재현 필요 시):
+- SaveGame에 ProbabilitySeed + RollCounter + ScopeKey 저장
+- 모든 Room 일괄 적용 금지, 중요 분기만 선택
+
+---
+
+### 1.6 Seed/Scope/RollId 표준
+
+**ScopeKey** (컨텍스트 식별자):
+- Format: `Room[ID]` 또는 `[Context]`
+- 예시: `Room001`, `Puzzle_CodeLock`
+
+**Seed** (난수 생성기 시드):
+- Type: int32
+- 호출: `ProbabilityStream->GetCurrentSeed()`
+
+**RollId** (Roll 카운터, 선택적):
+- 기본: 생략 (세션 내 재현만)
+- 예외: Save/Load 재현 시 `RollCounter: int32 = 0` 추가, 매 Roll 시 `++RollCounter`
+
+---
+
+### 1.7 로그 포맷 (필수)
+
+**기본 포맷** (세션 내 재현):
+```
+[Probability] [ScopeKey] Roll={Value} | Result={Result} | Seed={Seed}
+```
+
+**확장 포맷** (Save/Load 재현):
+```
+[Probability] [ScopeKey] Roll={Value} | Result={Result} | Seed={Seed} | RollId={Counter}
+```
+
+**강제 결과 포맷**:
+```
+[Probability] [ScopeKey] Forced | Result={Result}
+```
+
+**Blueprint 구현**:
+```
+[Print String]
+  Text: Format Text("[Probability] [{ScopeKey}] Roll={Roll} | Result={Result} | Seed={Seed}")
+  ScopeKey: "Room<ID>"  // 예: "Room001"
+  Roll: RandomValue
+  Result: "<ResultName>"  // 예: "Success"
+  Seed: ProbabilityStream->GetCurrentSeed()
+```
+
+---
+
+### 1.8 확률 가중치 정의 방식
+
+**방식 A: 하드코딩** (단순, 단일 Room, 고정 확률)  
+**방식 B: Data Asset** (재사용, 밸런싱, 디자이너 수정)  
+**방식 C: Data Table** (100개 이상 대량 데이터, CSV 관리)
+
+**기본 정책**: 방식 A (단순) + 방식 B (확장 시)
+
+---
+
+### 1.9 확률 계산 함수 패턴
+
+**함수명**: `Roll[Context]Result() → E[Context]Result`
+
+**Blueprint 흐름**:
+```
+1. [Branch] bDebugForceEnabled? → Return DebugForceResult
+2. [Random Float from Stream] ProbabilityStream → RandomValue
+3. (선택적) RollCounter++
+4. [Branch] 누적 확률 체크
+   RandomValue < 0.05? → Special
+   RandomValue < 0.25? → Failure (0.05+0.20)
+   Else → Success
+5. [Print String] 로그 출력
+```
+
+**누적 확률 계산**:
+```
+✅ Good:
+  if (RandomValue < 0.05) → Special (5%)
+  else if (RandomValue < 0.25) → Failure (20%)
+  else → Success (75%)
+
+❌ Bad:
+  if (RandomValue < 0.05) → Special
+  if (RandomValue < 0.20) → Failure  // 범위 중복 오류!
+```
+
+**WHY 누적 확률**: 범위 중복/누락 방지, 확률 합 100% 자동 보장
+
+---
+
+## 2. Data Asset 기반 확률 테이블
+
+> [!CRITICAL]
+> **MUST**: 가중치 합 100 불필요 (자동 정규화). 가중치 > 0. 중복 OutcomeName 금지. 결과 타입 `FName` 사용.
+
+### 2.1 구조체 정의
+
+```cpp
+USTRUCT(BlueprintType)
+struct FARCHIVEProbabilityEntry
+{
+    GENERATED_BODY()
+    
+    UPROPERTY(EditAnywhere, BlueprintReadWrite)
+    FName OutcomeName;          // 결과 식별자
+    
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, meta=(ClampMin="0.0"))
+    float Weight = 1.0f;        // 가중치 (> 0)
+    
+    UPROPERTY(EditAnywhere, BlueprintReadWrite)
+    FString Description;        // 디버그용
+};
+
+USTRUCT(BlueprintType)
+struct FARCHIVEProbabilityTable
+{
+    GENERATED_BODY()
+    
+    UPROPERTY(EditAnywhere, BlueprintReadWrite)
+    TArray<FARCHIVEProbabilityEntry> Entries;
+};
+```
+
+**Data Asset 클래스**:
+```cpp
+UCLASS(BlueprintType)
+class ARCHIVE_API UARCHIVEProbabilityDataAsset : public UDataAsset
+{
+    GENERATED_BODY()
+
+public:
+    UPROPERTY(EditAnywhere, BlueprintReadWrite)
+    FARCHIVEProbabilityTable Table;
+
+#if WITH_EDITOR
+    virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override
+    {
+        Super::PostEditChangeProperty(PropertyChangedEvent);
+        // Weight > 0 체크, 중복 OutcomeName 체크
+    }
+#endif
+};
+```
+
+---
+
+### 2.2 가중치 계산 함수
+
+**함수명**: `RollWeightedResult(Table: FProbabilityTable) → FName`
+
+**Blueprint**:
+```
+1. TotalWeight = Sum(Entry.Weight)
+2. RandomValue = Random Float from Stream (0 ~ TotalWeight)
+3. AccumulatedWeight = 0
+4. For Each Entry:
+     AccumulatedWeight += Entry.Weight
+     If RandomValue < AccumulatedWeight: Return Entry.OutcomeName
+```
+
+---
+
+## 3. 금지 패턴 (Anti-Patterns)
+
+### ❌ 일반 Random 함수 사용
+```
+❌ Bad: [Random Float] 0.0 ~ 1.0 → 시드 제어 불가
+✅ Good: [Random Float from Stream] ProbabilityStream
+```
+
+### ❌ 확률 범위 중복
+```
+❌ Bad: if < 0.05, if < 0.20, if < 0.75 → 범위 누락
+✅ Good: if < 0.05, else if < 0.25, else → 누적 확률
+```
+
+### ❌ 시드 재설정
+```
+❌ Bad: Roll 함수 내 [Set Random Stream Seed] → 항상 동일 난수
+✅ Good: BeginPlay 1회만 시드 설정 → 시퀀스대로 난수
+```
+
+---
+
+## 4. Blueprint 구현
+
+### 4.1 Manager 변수
+
+```
+[Category: "Probability"]
+ProbabilityStream           : RandomStream
+DebugSeed                   : int32 = 12345 (Editable)
+bDebugForceEnabled          : bool = false (Editable)
+DebugForceResult            : E[Context]Result (Editable)
+
+[Category: "Probability|Config"]
+ProbabilityTableAsset       : UARCHIVEProbabilityDataAsset (Optional)
+bEnableProbabilityLog       : bool = true (Editable)
+```
+
+---
+
+### 4.2 초기화 함수
+
+**함수명**: `InitializeProbabilityStream()` (BeginPlay 1회)
+
+```
+[Branch] IsWithEditor?
+  Yes: [Set Random Stream Seed] ProbabilityStream, DebugSeed
+  No: [Set Random Stream Seed] ProbabilityStream, GetTimeSeconds * 1000000
+```
+
+---
+
+## 5. 디버그/테스트
+
+### 5.1 치트 커맨드
+
+```
+DebugSetProbabilitySeed [Seed]     // 시드 변경
+DebugForceResult [Result]          // 다음 1회 강제
+DebugTestProbability [Count]       // 1000회 통계
+```
+
+### 5.2 확률 검증
+
+```
+1. 고정 시드(12345) 설정
+2. 1000회 Roll
+3. 결과 카운트
+4. 목표 확률 ±2% 확인
+```
+
+---
+
+## 6. SaveGame 연동 (선택적)
+
+**구조체** (중요 분기만):
+```cpp
+UCLASS()
+class URoomSaveGame : public USaveGame
+{
+    UPROPERTY()
+    int32 ProbabilitySeed;      // 시드
+    
+    UPROPERTY()
+    int32 RollCounter;          // Roll 카운터
+    
+    UPROPERTY()
+    FString ScopeKey;           // 컨텍스트
+};
+```
+
+**저장**:
+```
+[Get Current Seed] ProbabilityStream → CurrentSeed
+[Set] SaveData->ProbabilitySeed = CurrentSeed
+[Set] SaveData->RollCounter = RollCounter
+```
+
+**로드**:
+```
+[Get] SaveData->ProbabilitySeed → LoadedSeed
+[Set Random Stream Seed] ProbabilityStream, LoadedSeed
+[Set] RollCounter = LoadedCounter
+```
+
+---
+
+## 7. 체크리스트
+
+### Room Manager 설정
+- [ ] `ProbabilityStream: RandomStream` 변수
+- [ ] `DebugSeed: int32 = 12345` (Editable)
+- [ ] BeginPlay에서 `InitializeProbabilityStream()` 호출
+- [ ] `IsWithEditor` 분기 구현
+
+### Roll 함수 구현
+- [ ] 함수명 `Roll[Context]Result() → E[Context]Result`
+- [ ] `Random Float from Stream` 사용 (일반 Random 금지)
+- [ ] 누적 확률 계산
+- [ ] 로그 포맷 준수
+
+### 금지 패턴 점검
+- [ ] `Random Float/Integer` 노드 제거
+- [ ] `FMath::Rand()` 호출 제거
+- [ ] Actor/Puzzle 독립 `FRandomStream` 제거
+- [ ] 독립 확률 계산 제거
+
+### 통합 테스트
+- [ ] 에디터: 고정 시드 재현 확인
+- [ ] 패키징: 시간 기반 시드 다른 결과 확인
+- [ ] 1000회 통계: ±2% 오차 확인
+
+---
+
+## 8. 지침 우선순위
+
+```
+1. architecture.room-manager.instructions.mdc → Manager가 확률 수행
+2. gameplay.state-flags.instructions.mdc → 확률 결과를 Enum 저장
+3. gameplay.probability-system.instructions.mdc (현재) → 확률 계산 구현
+4. audio.layered-stack.instructions.mdc → 확률 결과로 오디오 추가
+5. cinematic.event-sequence.instructions.mdc → 확률 결과로 시퀀스 트리거
+```
+
+---
+
+## 9. 통합 예시
+
+**시나리오**: 퍼즐 상호작용 시 3가지 결과 확률 결정
+
+**Manager 설정**:
+```
+ProbabilityStream: RandomStream
+DebugSeed: int32 = 12345
+bDebugForceEnabled: bool = false
+DebugForceResult: EPuzzleResult = Success
+```
+
+**초기화** (BeginPlay):
+```
+[Function Call] InitializeProbabilityStream()
+```
+
+**확률 결정**:
+```
+Function: HandlePuzzleInteraction()
+  [Call] RollPuzzleResult() → Result
+  [Switch on Enum] Result
+    Success: [Interface Call] PuzzleActor->OnPuzzleSolved()
+    Failure: [Interface Call] PuzzleActor->OnPuzzleFailed()
+    Special: [Function Call] TriggerSpecialEvent()
+```
+
+**핵심 흐름**: Actor → Manager.Roll() → Result → Actor 실행
+
+---
+
+## 10. 버전
+
+**v3.6** (2026-01-15): 간결화 완료 (957줄 → 570줄), 핵심 규칙 100% 유지
+
+**적용 상태**: ✅ 최종 확정

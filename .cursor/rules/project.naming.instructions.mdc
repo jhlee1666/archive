@@ -1,0 +1,726 @@
+---
+alwaysApply: true
+---
+# Project Naming Conventions
+
+ARCHIVE 프로젝트 특화 명명 규칙. Unreal Engine 표준 위에 프로젝트 고유의 컨벤션을 정의합니다.
+
+> [!CRITICAL]
+> 이 문서는 **프로젝트 특화 규칙**에 집중합니다.
+> UE5 기본 규칙(PascalCase, U/A/F prefix 등)은 이미 알고 있다고 가정하고 **ARCHIVE 프로젝트만의 패턴**을 정의합니다.
+
+---
+
+## Quick Reference
+
+**핵심 원칙**: 모든 프로젝트 에셋에 `ARCHIVE` prefix 필수
+
+| 에셋 타입 | 패턴 | 예시 |
+|---------|------|------|
+| C++ 클래스 | `[U/A/F]ARCHIVE[Name]` | `UARCHIVEEvidenceSubsystem` |
+| Blueprint | `BP_ARCHIVE_[Type]_[Name]` | `BP_ARCHIVE_Puzzle_CodeLock` |
+| Widget | `WBP_ARCHIVE_[Type]_[Name]` | `WBP_ARCHIVE_Panel_Inventory` |
+| Input Action | `IA_ARCHIVE_[Action]` | `IA_ARCHIVE_Interact` |
+| Input Context | `IMC_ARCHIVE_[Context]` | `IMC_ARCHIVE_Gameplay` |
+| Gameplay Tag | `archive.[domain].[name]` | `archive.puzzle.door.unlocked` |
+| Data Asset | `DA_ARCHIVE_[Type]_[Name]` | `DA_ARCHIVE_Room_103` |
+| Map | `L_ARCHIVE_[Type]_[Name]` | `L_ARCHIVE_Room_103` |
+
+---
+
+## 1. ARCHIVE Prefix Rules (핵심!)
+
+### 1.1 언제 ARCHIVE를 붙이는가?
+
+**✅ 필수 적용 (Gameplay/Logic 에셋)**:
+- 모든 C++ 클래스 (Unreal prefix 뒤): `UARCHIVEInventoryComponent`
+- 모든 Blueprint 클래스: `BP_ARCHIVE_Character_Player`
+- 모든 Widget: `WBP_ARCHIVE_HUD_Main`
+- 모든 Enhanced Input 에셋: `IA_ARCHIVE_Interact`, `IMC_ARCHIVE_Gameplay`
+- 모든 Data Asset/Table: `DA_ARCHIVE_Room_103`, `DT_ARCHIVE_Puzzle_Config`
+- 모든 Map: `L_ARCHIVE_Room_103`
+- 모든 Gameplay Tag 시작: `archive.puzzle.door.unlocked`
+
+**⚠️ 선택적 적용 (Art/Audio 리소스)**:
+- Material/Texture: `M_ARCHIVE_`, `T_ARCHIVE_` 또는 `M_`, `T_` (대량 리소스는 간소화 가능)
+- Animation: `AS_ARCHIVE_`, `ABP_ARCHIVE_` 또는 `AS_`, `ABP_` (선택적)
+- Audio: `SC_ARCHIVE_`, `SW_ARCHIVE_` 또는 `SC_`, `SW_` (선택적)
+
+**❌ 생략 (내부 컴포넌트)**:
+- Widget 내부 컴포넌트: `Txt_Title`, `Btn_Confirm` (이미 WBP_ARCHIVE_ 안에 있음)
+
+### 1.2 언어 규칙
+
+- **코드/에셋명**: 영어 (클래스, 변수, 함수, Blueprint, Widget 이름)
+- **주석**: 한국어 (코드 설명, TODO, 문서화)
+- **컨텐츠**: 한국어 (UI 표시 텍스트, 다이얼로그, 설명)
+
+---
+
+## 2. C++ Naming (ARCHIVE 프로젝트 특화)
+
+### 2.1 클래스 명명 패턴
+
+**Format**: `[UE_Prefix]ARCHIVE[Name]` (UE prefix 뒤에 ARCHIVE 추가)
+
+**프로젝트 핵심 클래스 예시**:
+```cpp
+// Subsystems (게임 전역 시스템 - USubsystem 파생)
+UARCHIVEEvidenceSubsystem      // 증거 수집 시스템 (UGameInstanceSubsystem)
+UARCHIVEPuzzleSubsystem        // 퍼즐 상태 관리 (UWorldSubsystem)
+UARCHIVESaveGameSubsystem      // 세이브 시스템 (UGameInstanceSubsystem)
+UARCHIVEProgressionSubsystem   // 진행도 추적 (UGameInstanceSubsystem)
+
+// Controllers (PlayerController는 Actor지만 별도 관리)
+AARCHIVEPlayerController       // 플레이어 컨트롤러
+
+// Actors (월드에 배치되는 오브젝트)
+AARCHIVECharacter              // 플레이어 캐릭터
+AARCHIVEInteractableActor      // 상호작용 가능 베이스
+AARCHIVERoomTrigger            // 방 진입/퇴장 트리거
+
+// Components (액터에 붙는 컴포넌트)
+UARCHIVEInventoryComponent     // 인벤토리 관리
+UARCHIVEInteractionComponent   // 상호작용 로직
+UARCHIVEDocumentReaderComponent // 문서 읽기
+
+// Data Assets (데이터 정의)
+UARCHIVERoomDataAsset          // 방 정의
+UARCHIVEPuzzleDataAsset        // 퍼즐 정의
+UARCHIVEEvidenceData           // 증거 아이템 정의
+
+// Structs (데이터 구조)
+FARCHIVESaveData               // 세이브 데이터
+FARCHIVERoomInfo               // 방 정보
+FARCHIVEPuzzleState            // 퍼즐 상태
+
+// Interfaces (기능 인터페이스)
+IARCHIVEInteractable           // 상호작용 가능
+IARCHIVESaveable               // 저장 가능
+IARCHIVEPuzzleElement          // 퍼즐 요소
+```
+
+### 2.2 프로젝트 특화 타입 선택 가이드
+
+**Subsystem 타입 (UE5 공식)**:
+- C++에서는 **반드시 `Subsystem`** 이름 사용 (UE5 표준)
+- `UGameInstanceSubsystem`: 게임 인스턴스 생명주기 (Evidence, SaveGame, Progression)
+- `UWorldSubsystem`: 월드/레벨 생명주기 (Puzzle, Room 상태)
+- `ULocalPlayerSubsystem`: 로컬 플레이어 생명주기 (UI 상태, 설정)
+- ❌ **Manager 이름 금지**: C++에서 `UARCHIVEPuzzleManager` 같은 명명은 UE5 Subsystem 패턴과 충돌
+
+**Blueprint System/Manager**:
+- Blueprint에서만 `BP_ARCHIVE_System_*` 또는 `BP_ARCHIVE_Manager_*` 사용 가능
+- 예: `BP_ARCHIVE_System_HintManager` (C++ Subsystem을 래핑하거나 BP 전용 로직)
+
+**프로젝트 용어 통일**:
+- ✅ `Evidence` (증거) - 수집/조사 가능한 아이템
+- ✅ `Puzzle` (퍼즐) - 풀어야 하는 게임플레이 요소
+- ✅ `Room` (방) - 레벨/맵 단위
+- ✅ `Document` (문서) - 읽을 수 있는 텍스트 증거
+- ✅ `Interactable` (상호작용 가능) - 클릭/조사 가능 오브젝트
+- ✅ `Hint` (힌트) - 시스템/UI 용어로 허용 (예: HintManager, HintRequest)
+- ❌ `Clue`, `Item` - Evidence로 통일
+
+### 2.3 프로젝트 특화 상수
+
+```cpp
+// 프로젝트 전역 상수
+namespace ArchiveConstants
+{
+    constexpr int32 MaxInventorySlots = 20;
+    constexpr float DefaultInteractionDistance = 200.0f;
+    constexpr float RoomTransitionFadeTime = 1.5f;
+}
+
+// 로그 카테고리
+DECLARE_LOG_CATEGORY_EXTERN(LogArchive, Log, All);
+DECLARE_LOG_CATEGORY_EXTERN(LogArchivePuzzle, Log, All);
+DECLARE_LOG_CATEGORY_EXTERN(LogArchiveEvidence, Log, All);
+```
+
+---
+
+## 3. Blueprint Naming (프로젝트 도메인 특화)
+
+### 3.1 타입 선택 가이드
+
+**언제 어떤 Type을 사용할까?**
+
+| Type | 사용 시점 | 예시 |
+|------|----------|------|
+| `Puzzle` | 퍼즐 게임플레이 로직 | `BP_ARCHIVE_Puzzle_CodeLock` |
+| `Interactable` | 조사/상호작용 가능 오브젝트 | `BP_ARCHIVE_Interactable_Document` |
+| `Room` | 특정 방에만 존재하는 로직 | `BP_ARCHIVE_Room_103_Trigger` |
+| `System` | 게임 전역 시스템/매니저 | `BP_ARCHIVE_System_HintManager` |
+| `Actor` | 일반 액터 (위 분류에 안 맞을 때) | `BP_ARCHIVE_Actor_Door` |
+| `Character` | 캐릭터 (플레이어/NPC) | `BP_ARCHIVE_Character_Player` |
+| `Component` | 재사용 가능 컴포넌트 | `BP_ARCHIVE_Component_Highlight` |
+
+### 3.2 프로젝트 Blueprint 명명 예시
+
+**Puzzle 시스템**:
+```
+BP_ARCHIVE_Puzzle_CodeLock          // 코드 입력 퍼즐
+BP_ARCHIVE_Puzzle_WireConnect       // 전선 연결 퍼즐
+BP_ARCHIVE_Puzzle_PatternMatch      // 패턴 매칭 퍼즐
+BP_ARCHIVE_Puzzle_SafeDial          // 금고 다이얼 퍼즐
+```
+
+**Interactable 오브젝트**:
+```
+BP_ARCHIVE_Interactable_Document    // 읽을 수 있는 문서
+BP_ARCHIVE_Interactable_Photo       // 사진 증거
+BP_ARCHIVE_Interactable_KeyItem     // 열쇠 아이템
+BP_ARCHIVE_Interactable_Terminal    // 컴퓨터 터미널
+BP_ARCHIVE_Interactable_Container   // 서랍/상자
+```
+
+**Room 특화 액터**:
+```
+BP_ARCHIVE_Room_103_Trigger         // Room 103 진입 트리거
+BP_ARCHIVE_Room_204_SecurityCamera  // Room 204 보안 카메라
+BP_ARCHIVE_Room_305_Alarm           // Room 305 알람 시스템
+```
+
+**System/Manager (Blueprint 전용)**:
+```
+BP_ARCHIVE_System_HintManager       // 힌트 시스템 관리 (BP only)
+BP_ARCHIVE_System_AudioManager      // 오디오 관리 (BP only)
+BP_ARCHIVE_System_SaveLoadManager   // 세이브/로드 관리 (BP only)
+
+주의: C++에서는 Subsystem 사용 (예: UARCHIVEHintSubsystem)
+```
+
+### 3.3 Blueprint 변수/함수 명명
+
+**이벤트 이름 통일**:
+```
+// 퍼즐 이벤트
+OnPuzzleStarted
+OnPuzzleCompleted
+OnPuzzleFailed
+OnPuzzleHintRequested
+
+// 상호작용 이벤트
+OnInteractionBegin
+OnInteractionEnd
+OnInteractionFocused
+OnInteractionUnfocused
+
+// 증거 이벤트
+OnEvidenceCollected
+OnEvidenceExamined
+OnEvidenceAddedToNotebook
+
+// 방 이벤트
+OnRoomEntered
+OnRoomExited
+OnRoomUnlocked
+```
+
+---
+
+## 4. Widget (UMG) Naming (프로젝트 UI 구조)
+
+### 4.1 프로젝트 Widget 구조
+
+**핵심 UI 시스템**:
+```
+// HUD (게임플레이 중 항상 표시)
+WBP_ARCHIVE_HUD_Main                 // 메인 HUD
+WBP_ARCHIVE_HUD_Interaction          // 상호작용 프롬프트
+WBP_ARCHIVE_HUD_Objective            // 목표 표시
+
+// 메뉴 (전체 화면 UI)
+WBP_ARCHIVE_Menu_Main                // 메인 메뉴
+WBP_ARCHIVE_Menu_Pause               // 일시정지 메뉴
+WBP_ARCHIVE_Menu_Settings            // 설정 화면
+
+// 패널 (주요 기능 UI)
+WBP_ARCHIVE_Panel_Inventory          // 인벤토리 패널
+WBP_ARCHIVE_Panel_EvidenceNotebook   // 증거 노트북
+WBP_ARCHIVE_Panel_DeductionBoard     // 추리 보드
+WBP_ARCHIVE_Panel_Map                // 맵 화면
+
+// 퍼즐 인터페이스
+WBP_ARCHIVE_Puzzle_CodeLock          // 코드 입력 UI
+WBP_ARCHIVE_Puzzle_WireConnect       // 전선 연결 UI
+WBP_ARCHIVE_Puzzle_SafeDial          // 금고 다이얼 UI
+
+// 재사용 위젯 (작은 UI 컴포넌트)
+WBP_ARCHIVE_Widget_EvidenceCard      // 증거 카드
+WBP_ARCHIVE_Widget_ProgressBar       // 진행 바
+WBP_ARCHIVE_Widget_DialogBox         // 다이얼로그 박스
+WBP_ARCHIVE_Widget_Tooltip           // 툴팁
+
+// 오버레이 (화면 전체 덮는 임시 UI)
+WBP_ARCHIVE_Overlay_Fade             // 페이드 전환
+WBP_ARCHIVE_Overlay_Loading          // 로딩 화면
+WBP_ARCHIVE_Overlay_Document         // 문서 읽기 전체화면
+```
+
+### 4.2 Widget 내부 컴포넌트 명명
+
+**프로젝트 컴포넌트 패턴**:
+```
+// 증거 노트북 예시 (WBP_ARCHIVE_Panel_EvidenceNotebook 내부)
+Txt_NotebookTitle               // "증거 노트"
+Btn_CloseNotebook               // 닫기 버튼
+List_EvidenceList               // 증거 목록
+Scroll_EvidenceDetails          // 증거 상세 설명
+Img_EvidencePhoto               // 증거 사진
+Panel_FilterButtons             // 필터 버튼 그룹
+
+// 퍼즐 UI 예시 (WBP_ARCHIVE_Puzzle_CodeLock 내부)
+Txt_PuzzleTitle                 // "코드 입력"
+Input_CodeEntry                 // 코드 입력 필드
+Btn_SubmitCode                  // 제출 버튼
+Btn_ResetCode                   // 리셋 버튼
+Txt_HintMessage                 // 힌트 메시지
+Img_LockStatus                  // 잠금 상태 아이콘
+```
+
+**일관된 Prefix 사용**:
+- `Txt_`: 텍스트 표시 (Title, Description, Message 등)
+- `Btn_`: 버튼 (Confirm, Cancel, Close, Submit 등)
+- `Img_`: 이미지 (Icon, Background, Photo 등)
+- `Panel_`: 컨테이너 (Content, Header, ButtonRow 등)
+- `List_`: 리스트 뷰 (EvidenceList, RoomList 등)
+- `Scroll_`: 스크롤 박스 (Documents, Details 등)
+- `Input_`: 입력 필드 (PlayerName, CodeEntry 등)
+
+---
+
+## 5. Enhanced Input Naming
+
+**Format**: `IA_ARCHIVE_[Action]` / `IMC_ARCHIVE_[Context]`
+
+### 5.1 프로젝트 Input Actions
+
+```
+// 기본 이동/카메라
+IA_ARCHIVE_Move                     // WASD 이동
+IA_ARCHIVE_Look                     // 마우스 시점
+IA_ARCHIVE_Sprint                   // 달리기 (선택적)
+
+// 핵심 상호작용
+IA_ARCHIVE_Interact                 // E 키 - 상호작용
+IA_ARCHIVE_Examine                  // 마우스 우클릭 - 자세히 조사
+IA_ARCHIVE_OpenInventory            // I 키 - 인벤토리
+IA_ARCHIVE_OpenNotebook             // N 키 - 증거 노트북
+IA_ARCHIVE_OpenMap                  // M 키 - 맵
+
+// 퍼즐 전용
+IA_ARCHIVE_SubmitPuzzle             // 퍼즐 제출
+IA_ARCHIVE_ResetPuzzle              // 퍼즐 리셋
+IA_ARCHIVE_HintRequest              // 힌트 요청
+
+// 메뉴/UI
+IA_ARCHIVE_Pause                    // ESC - 일시정지
+IA_ARCHIVE_MenuConfirm              // Enter - 확인
+IA_ARCHIVE_MenuCancel               // ESC - 취소
+```
+
+### 5.2 프로젝트 Input Mapping Contexts
+
+```
+IMC_ARCHIVE_Gameplay                // 일반 게임플레이 (기본)
+IMC_ARCHIVE_Menu                    // 메뉴 네비게이션
+IMC_ARCHIVE_Puzzle                  // 퍼즐 풀이 중
+IMC_ARCHIVE_Document                // 문서 읽기 중
+IMC_ARCHIVE_Cinematic               // 시네마틱 재생 중 (입력 차단)
+```
+
+---
+
+## 6. Gameplay Tags (프로젝트 상태 관리 핵심!)
+
+### 6.1 Tag 계층 구조
+
+**Format**: `archive.[domain].[category].[specific]`
+
+**도메인 정의**:
+- `archive.state.*` - 게임 상태
+- `archive.room.*` - 방별 진행 상태
+- `archive.puzzle.*` - 퍼즐 상태
+- `archive.evidence.*` - 증거 수집 상태
+- `archive.progression.*` - 스토리 진행
+- `archive.player.*` - 플레이어 상태
+- `archive.input.*` - 입력 모드
+
+**Tag 계층 깊이 제한 (중요!)**:
+- **권장 깊이**: 3~4 depth (`archive.domain.category.name`)
+- **최대 깊이**: 5 depth까지만 사용
+- **과도한 세분화 금지**: 방번호/퍼즐ID를 과도하게 태그에 박지 말 것
+  - ❌ 나쁜 예: `archive.room.103.puzzle.01.step.02.substep.a`
+  - ✅ 좋은 예: `archive.puzzle.codelock_103.solved`
+- **이유**: Tag 깊이가 깊어질수록 관리 복잡도 증가, 쿼리 성능 저하
+
+### 6.2 프로젝트 Gameplay Tags 예시
+
+**State (게임 상태)**:
+```
+archive.state.gameplay.active       // 게임 진행 중
+archive.state.gameplay.paused       // 일시정지
+archive.state.menu.open             // 메뉴 열림
+archive.state.puzzle.solving        // 퍼즐 풀이 중
+archive.state.document.reading      // 문서 읽기 중
+archive.state.cinematic.playing     // 시네마틱 재생 중
+```
+
+**Room (방별 상태)**:
+```
+archive.room.103.discovered         // Room 103 발견
+archive.room.103.visited            // Room 103 방문 완료
+archive.room.103.completed          // Room 103 모든 퍼즐 완료
+archive.room.103.locked             // Room 103 잠김
+archive.room.103.unlocked           // Room 103 열림
+```
+
+**Puzzle (퍼즐 상태)**:
+```
+archive.puzzle.codelock_103.active  // 코드락 활성화
+archive.puzzle.codelock_103.solved  // 코드락 풀림
+archive.puzzle.safe_204.attempted   // 금고 시도함
+archive.puzzle.safe_204.failed      // 금고 실패
+archive.puzzle.wire_305.completed   // 전선 퍼즐 완료
+```
+
+**Evidence (증거 상태)**:
+```
+archive.evidence.keycard_blue.collected     // 파란 키카드 획득
+archive.evidence.document_lab_notes.read    // 연구 노트 읽음
+archive.evidence.photo_crime_scene.examined // 범죄 현장 사진 조사
+archive.evidence.audio_log_01.played        // 오디오 로그 재생
+```
+
+**Progression (스토리 진행)**:
+```
+archive.progression.chapter1.started        // Chapter 1 시작
+archive.progression.chapter1.complete       // Chapter 1 완료
+archive.progression.ending.a.unlocked       // Ending A 해금
+archive.progression.ending.b.unlocked       // Ending B 해금
+archive.progression.secret.found            // 비밀 발견
+```
+
+**Player (플레이어 상태)**:
+```
+archive.player.inventory.full               // 인벤토리 가득 찬
+archive.player.ability.sprint.unlocked      // 달리기 해금
+archive.player.status.investigating         // 조사 중
+archive.player.status.in_danger             // 위험 상태
+```
+
+### 6.3 Tag 사용 패턴
+
+**상태 확인**:
+```cpp
+// C++
+if (PlayerState->HasMatchingGameplayTag(FGameplayTag::RequestGameplayTag("archive.room.103.completed")))
+{
+    // Room 103 완료 후 로직
+}
+
+// Blueprint: Has Gameplay Tag 노드 사용
+```
+
+**상태 추가/제거**:
+```cpp
+// 퍼즐 완료 시
+PlayerState->AddGameplayTag(FGameplayTag::RequestGameplayTag("archive.puzzle.codelock_103.solved"));
+PlayerState->RemoveGameplayTag(FGameplayTag::RequestGameplayTag("archive.puzzle.codelock_103.active"));
+```
+
+---
+
+## 7. Data Assets & Tables (콘텐츠 정의)
+
+**Format**: `DA_ARCHIVE_[Type]_[Name]` / `DT_ARCHIVE_[Type]`
+
+### 7.1 프로젝트 Data Assets
+
+```
+// 방 정의
+DA_ARCHIVE_Room_103
+DA_ARCHIVE_Room_204_Office
+DA_ARCHIVE_Room_305_Laboratory
+
+// 퍼즐 정의
+DA_ARCHIVE_Puzzle_CodeLock_103
+DA_ARCHIVE_Puzzle_SafeDial_204
+DA_ARCHIVE_Puzzle_WireConnect_305
+
+// 증거 아이템
+DA_ARCHIVE_Evidence_KeyCard_Blue
+DA_ARCHIVE_Evidence_Document_LabNotes
+DA_ARCHIVE_Evidence_Photo_CrimeScene
+
+// 챕터 정의
+DA_ARCHIVE_Chapter_01_Arrival
+DA_ARCHIVE_Chapter_02_Investigation
+```
+
+### 7.2 프로젝트 Data Tables
+
+```
+DT_ARCHIVE_Room_List                // 모든 방 목록
+DT_ARCHIVE_Puzzle_Config            // 퍼즐 난이도 설정
+DT_ARCHIVE_Evidence_Database        // 증거 아이템 DB
+DT_ARCHIVE_Dialog_Text              // 다이얼로그 텍스트
+DT_ARCHIVE_Localization             // 다국어 텍스트
+```
+
+---
+
+## 8. Levels (Maps) - Room 기반 구조
+
+**Format**: `L_ARCHIVE_[Type]_[Name]`
+
+### 8.1 프로젝트 Map 구조
+
+```
+// 메뉴/시스템 맵
+L_ARCHIVE_Menu_Main                 // 메인 메뉴
+L_ARCHIVE_Loading                   // 로딩 화면
+
+// 게임플레이 맵 (Room 단위)
+L_ARCHIVE_Room_103                  // Room 103 - 복도
+L_ARCHIVE_Room_204_Office           // Room 204 - 사무실
+L_ARCHIVE_Room_305_Laboratory       // Room 305 - 연구실
+
+// Persistent 레벨 (항상 로드)
+L_ARCHIVE_Persistent_Chapter01      // Chapter 1 영구 레벨
+
+// Sublevel (동적 로드/언로드)
+L_ARCHIVE_Sublevel_Room103_Lighting // Room 103 라이팅
+L_ARCHIVE_Sublevel_Room103_Audio    // Room 103 오디오
+```
+
+---
+
+## 9. Other Assets (Art/Audio - 선택적 ARCHIVE Prefix)
+
+### 9.1 Materials & Textures
+
+**ARCHIVE prefix 선택적 (대량 리소스는 간소화 가능)**:
+```
+M_ARCHIVE_Wall_Concrete 또는 M_Wall_Concrete     // 마스터 머티리얼
+MI_ARCHIVE_Wall_Concrete_Dirty 또는 MI_Wall_Concrete_Dirty  // 머티리얼 인스턴스
+T_ARCHIVE_Wall_Concrete_D 또는 T_Wall_Concrete_D // 텍스처 (Diffuse)
+T_ARCHIVE_UI_Icon_Inventory         // UI 관련은 ARCHIVE prefix 권장
+```
+
+### 9.2 Audio
+
+**ARCHIVE prefix 선택적**:
+```
+SC_ARCHIVE_SFX_DoorOpen 또는 SC_SFX_DoorOpen         // 사운드 큐 (SFX)
+SC_ARCHIVE_Music_Ambient_Room103 또는 SC_Music_Ambient_Room103  // 배경음악
+SC_ARCHIVE_Voice_Hint_Puzzle 또는 SC_Voice_Hint_Puzzle  // 보이스
+```
+
+### 9.3 Animation
+
+**ARCHIVE prefix 선택적**:
+```
+AS_ARCHIVE_Player_Interact 또는 AS_Player_Interact  // 애니메이션 시퀀스
+ABP_ARCHIVE_Player 또는 ABP_Player                   // 애니메이션 블루프린트
+```
+
+---
+
+## 10. SaveGame & Persistence
+
+**Format**: `UARCHIVESaveGame[Type]` / `ARCHIVE_[Type]_[Slot]`
+
+```cpp
+// C++ 클래스
+class UARCHIVESaveGame : public USaveGame { };
+class UARCHIVEProgressSaveGame : public UARCHIVESaveGame { };
+class UARCHIVESettingsSaveGame : public USaveGame { };
+
+// 세이브 슬롯 이름
+static const FString AutoSaveSlot = TEXT("ARCHIVE_Auto_01");
+static const FString QuickSaveSlot = TEXT("ARCHIVE_Quick_01");
+static const FString ManualSaveSlot = TEXT("ARCHIVE_Manual_01");
+```
+
+---
+
+## 11. Folder Structure (프로젝트 구조)
+
+### 11.1 Content 폴더 구조
+
+```
+Content/Archive/
+├── Blueprints/
+│   ├── Core/              # PlayerController, GameMode 등
+│   ├── Puzzles/           # BP_ARCHIVE_Puzzle_* 
+│   ├── Interactables/     # BP_ARCHIVE_Interactable_*
+│   ├── Rooms/             # BP_ARCHIVE_Room_* (방별 특수 액터)
+│   └── Systems/           # BP_ARCHIVE_System_* (매니저)
+├── UI/
+│   ├── HUD/               # WBP_ARCHIVE_HUD_*
+│   ├── Menus/             # WBP_ARCHIVE_Menu_*
+│   ├── Panels/            # WBP_ARCHIVE_Panel_*
+│   ├── Puzzles/           # WBP_ARCHIVE_Puzzle_* (퍼즐 UI)
+│   └── Widgets/           # WBP_ARCHIVE_Widget_* (재사용 컴포넌트)
+├── Input/
+│   ├── Actions/           # IA_ARCHIVE_*
+│   └── Contexts/          # IMC_ARCHIVE_*
+├── Data/
+│   ├── Rooms/             # DA_ARCHIVE_Room_*
+│   ├── Puzzles/           # DA_ARCHIVE_Puzzle_*
+│   ├── Evidence/          # DA_ARCHIVE_Evidence_*
+│   └── Tables/            # DT_ARCHIVE_*
+├── Maps/
+│   ├── Rooms/             # L_ARCHIVE_Room_*
+│   ├── Menus/             # L_ARCHIVE_Menu_*
+│   └── Sublevels/         # L_ARCHIVE_Sublevel_*
+├── Audio/, Materials/, Textures/ (표준 UE5 구조)
+```
+
+### 11.2 Source 코드 구조
+
+```
+Source/Archive/
+├── Public/
+│   ├── Core/              # GameMode, GameInstance
+│   ├── Subsystems/        # UARCHIVE*Subsystem
+│   ├── Components/        # UARCHIVE*Component
+│   ├── Interactables/     # AARCHIVE*Actor, IARCHIVEInteractable
+│   ├── Puzzles/           # 퍼즐 로직
+│   ├── SaveGame/          # UARCHIVESaveGame*
+│   └── Data/              # FARCHIVE* structs, Data Assets
+├── Private/ (Public 구조 미러링)
+```
+
+---
+
+## 12. Naming Decision Guide (언제 무엇을 선택할까?)
+
+### 12.1 Blueprint Type 선택
+
+| 질문 | Type | 예시 |
+|-----|------|------|
+| 퍼즐 게임플레이 로직인가? | `Puzzle` | `BP_ARCHIVE_Puzzle_CodeLock` |
+| 플레이어가 상호작용하는가? | `Interactable` | `BP_ARCHIVE_Interactable_Document` |
+| 특정 방에서만 사용하는가? | `Room` | `BP_ARCHIVE_Room_103_Trigger` |
+| 게임 전역 시스템인가? | `System` | `BP_ARCHIVE_System_HintManager` |
+| 위 분류에 안 맞는가? | `Actor` | `BP_ARCHIVE_Actor_Door` |
+
+### 12.2 Widget Type 선택
+
+| 질문 | Type | 예시 |
+|-----|------|------|
+| 항상 표시되는 HUD인가? | `HUD` | `WBP_ARCHIVE_HUD_Main` |
+| 전체 화면 메뉴인가? | `Menu` | `WBP_ARCHIVE_Menu_Pause` |
+| 주요 기능 UI인가? | `Panel` | `WBP_ARCHIVE_Panel_Inventory` |
+| 퍼즐 전용 UI인가? | `Puzzle` | `WBP_ARCHIVE_Puzzle_CodeLock` |
+| 재사용 가능한 작은 컴포넌트인가? | `Widget` | `WBP_ARCHIVE_Widget_EvidenceCard` |
+| 화면 전체를 덮는 임시 UI인가? | `Overlay` | `WBP_ARCHIVE_Overlay_Fade` |
+
+### 12.3 Gameplay Tag Domain 선택
+
+| 저장할 상태 | Domain | 예시 |
+|-----------|--------|------|
+| 게임 전체 상태 | `archive.state.*` | `archive.state.puzzle.solving` |
+| 방별 진행 상태 | `archive.room.*` | `archive.room.103.completed` |
+| 퍼즐 풀이 상태 | `archive.puzzle.*` | `archive.puzzle.safe_204.solved` |
+| 증거 수집 상태 | `archive.evidence.*` | `archive.evidence.keycard.collected` |
+| 스토리 진행도 | `archive.progression.*` | `archive.progression.chapter1.complete` |
+| 플레이어 능력/상태 | `archive.player.*` | `archive.player.sprint.unlocked` |
+
+---
+
+## 13. Common Mistakes (흔한 실수)
+
+### ❌ 잘못된 Naming
+
+```cpp
+// ARCHIVE prefix 누락
+class UEvidenceSubsystem { };           // ❌ (Should be UARCHIVEEvidenceSubsystem)
+BP_Puzzle_CodeLock                      // ❌ (Should be BP_ARCHIVE_Puzzle_CodeLock)
+WBP_Inventory                           // ❌ (Should be WBP_ARCHIVE_Panel_Inventory)
+archive.RoomCompleted                   // ❌ (대소문자 혼용, Should be archive.room.completed)
+
+// C++ Subsystem 명명 오류 (UE5 표준 위반)
+class UARCHIVEPuzzleManager { };        // ❌ (Should be UARCHIVEPuzzleSubsystem)
+class UARCHIVEHintManager { };          // ❌ (Should be UARCHIVEHintSubsystem)
+
+// 불명확한 타입
+BP_ARCHIVE_Manager                      // ❌ (무엇의 Manager?)
+BP_ARCHIVE_System                       // ❌ (무엇의 System?)
+WBP_ARCHIVE_UI                          // ❌ (무슨 UI?)
+
+// 용어 불일치
+BP_ARCHIVE_Interactable_Clue            // ❌ (Evidence로 통일)
+archive.item.collected                  // ❌ (evidence로 통일)
+
+// Gameplay Tag 과도한 깊이
+archive.room.103.puzzle.01.step.02     // ❌ (6 depth, 과도함)
+```
+
+### ✅ 올바른 Naming
+
+```cpp
+// ARCHIVE prefix 명확
+class UARCHIVEEvidenceSubsystem { };    // ✅ (C++ Subsystem)
+BP_ARCHIVE_Puzzle_CodeLock              // ✅ (Blueprint)
+WBP_ARCHIVE_Panel_Inventory             // ✅ (Widget)
+archive.room.103.completed              // ✅ (Gameplay Tag)
+
+// C++ Subsystem 정확한 명명 (UE5 표준)
+class UARCHIVEPuzzleSubsystem { };      // ✅ (UWorldSubsystem)
+class UARCHIVEHintSubsystem { };        // ✅ (UGameInstanceSubsystem)
+
+// Blueprint에서만 Manager/System 사용 가능
+BP_ARCHIVE_System_HintManager           // ✅ (Blueprint only)
+BP_ARCHIVE_System_AudioManager          // ✅ (Blueprint only)
+
+// 명확한 타입과 목적
+WBP_ARCHIVE_Panel_Inventory             // ✅ (Panel type)
+BP_ARCHIVE_Interactable_Evidence        // ✅ (Interactable type)
+
+// 용어 통일 및 적절한 Tag 깊이
+archive.evidence.document.collected     // ✅ (4 depth)
+archive.puzzle.codelock_103.solved      // ✅ (3 depth with ID)
+```
+
+---
+
+## 14. AI Developer Checklist
+
+**코드/에셋 생성 전 필수 확인**:
+
+### C++ 클래스
+- [ ] `ARCHIVE` prefix 포함 (예: `UARCHIVEEvidenceSubsystem`)
+- [ ] UE prefix 정확 (U/A/F/E/I) - UE5 표준 준수
+- [ ] **Subsystem 명명 규칙**: C++에서 `Subsystem` 이름 사용, `Manager` 금지
+- [ ] Bool 변수는 `b` prefix (예: `bIsInteractable`)
+- [ ] 파일명과 클래스명 일치
+
+### Blueprint
+- [ ] `BP_ARCHIVE_[Type]_[Name]` 패턴
+- [ ] Type이 명확 (Puzzle/Interactable/Room/System 등)
+- [ ] 프로젝트 용어 통일 (Evidence, Puzzle, Room)
+
+### Widget
+- [ ] `WBP_ARCHIVE_[Type]_[Name]` 패턴
+- [ ] 내부 컴포넌트는 prefix 사용 (Txt_, Btn_, Img_ 등)
+
+### Gameplay Tags
+- [ ] 모두 소문자
+- [ ] `archive.` 시작
+- [ ] Dot notation 계층 구조 (권장: 3-4 depth, 최대: 5 depth)
+- [ ] 단수형 사용
+- [ ] 과도한 세분화 금지 (방번호/ID를 과도하게 중첩하지 말 것)
+
+### Data Assets
+- [ ] `DA_ARCHIVE_` 또는 `DT_ARCHIVE_` prefix
+- [ ] 용도가 명확한 이름
+
+---
+
+**프로젝트 특화 규칙을 준수하여 일관성 있는 코드베이스를 유지합니다.**

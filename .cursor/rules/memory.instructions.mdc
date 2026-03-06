@@ -1,0 +1,105 @@
+---
+alwaysApply: true
+---
+
+# Memory Management Guidelines for AI Coding
+
+> [!CRITICAL]
+> **Follow these steps for EVERY interaction to maintain context across conversations.**
+
+## Core Protocol
+
+### 1. Start: Context Initialization (MANDATORY)
+
+```
+a) Say "Remembering..." 
+b) Try CallMcpTool with server "project-0-ARCHIVE-memory" and toolName "read_graph"
+c) If MCP fails or returns error, fallback to reading .memory/memory.json file directly
+d) Parse entities: {"type":"entity","name":"...","entityType":"...","observations":["..."]}
+e) Parse relations: {"type":"relation","from":"...","to":"...","relationType":"..."}
+f) Load relevant context before proceeding
+```
+
+**Note:** Currently MCP read_graph has schema errors, so fallback to .memory/memory.json (JSONL format) is used.
+
+**Project Context:**
+- UE5: C++ Core Runtime + Blueprint Gameplay + UMG UI + Enhanced Input + SaveGame + Data Assets/Tables + Gameplay Tags
+- Data Flow: Input → PlayerController → Pawn → Interaction → Subsystems → Data/Tags → SaveGame → UI
+- Naming: BP_ARCHIVE_{Feature}, WBP_ARCHIVE_{Widget}, archive.{domain}.{name}
+- Platforms: Steam (PC), Play Store (Android)
+
+### 2. During: Capture Information
+
+Actively capture:
+- Architecture decisions, component structures, data flow patterns
+- Implementation patterns, error handling strategies, validation logic
+- Technical constraints, dependencies, integration details
+- Performance optimizations, memory management, asset loading strategies
+
+### 3. End: Memory Update (MANDATORY)
+
+After completing ANY task, IMMEDIATELY update memory:
+
+```
+1. Create entities (mcp_memory_create_entities):
+  - C++ classes: Subsystems, Managers, Actors, Components
+  - Blueprints: BP_ARCHIVE_* actors, room/puzzle interactables, triggers
+  - UMG widgets: WBP_ARCHIVE_* screens and UI components
+  - Data Assets/Tables: room/puzzle/evidence definitions
+  - Gameplay Tags: archive.* state flags and categories
+  - Enhanced Input: IA_ARCHIVE_* actions, IMC_ARCHIVE_* contexts
+  - SaveGame: schema classes with version control
+
+2. Add observations (mcp_memory_add_observations):
+  - Implementation: C++/BP boundaries, system responsibilities, data flow
+  - Logic: state machines, validation rules, error handling, softlock prevention
+  - Persistence: save/load behavior, schema migration, version control
+  - UI: widget flow, data bindings, event handling
+  - Performance: optimization strategies, memory patterns, asset loading
+  - Fixes: edge cases, integration issues, tag mismatches
+
+3. Create relations (mcp_memory_create_relations):
+  - Input flow: Enhanced Input → PlayerController → Pawn/Character
+  - System dependencies: Subsystems ↔ Gameplay systems (puzzle, evidence, progression)
+  - Data bindings: Data Assets/Tables ↔ Gameplay Tags ↔ SaveGame
+  - UI connections: UMG widgets ↔ data providers ↔ gameplay systems
+  - Spatial structure: rooms → puzzles → clues → branching logic
+```
+
+**What to Store:**
+
+✅ **DO Store:**
+- Specific implementations: "BP_ARCHIVE_PuzzleDoorSystem handles door unlock via tag archive.puzzle.door.unlocked"
+- Technical patterns: "UARCHIVESaveGame uses versioned schema with migration support"
+- Integration details: "Enhanced Input IA_ARCHIVE_Interact bound to PlayerController with trace validation"
+
+❌ **DO NOT Store:**
+- Temporary debugging info
+- Obvious/trivial facts
+- Duplicate information
+- Frequently changing details
+
+## Enforcement Rules
+
+1. **NEVER skip memory retrieval at start**
+2. **NEVER end without updating memory**
+3. **ALWAYS capture the WHY**, not just what
+4. **ALWAYS maintain relationships between components**
+
+## Memory Quality
+
+**Good Example:**
+```
+"BP_ARCHIVE_Room103 uses ARCHIVEEvidenceSubsystem to spawn WBP_ARCHIVE_Evidence_Note.
+Evidence validated via tag archive.evidence.document and adds to player inventory.
+Room transition triggers autosave with schema version check."
+```
+
+**Bad Example:**
+```
+"Blueprint handles evidence."
+```
+---
+
+**The quality of memory determines the quality of future assistance.**
+

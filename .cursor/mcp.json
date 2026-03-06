@@ -1,0 +1,42 @@
+{
+    "mcpServers": {
+        "memory": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "@modelcontextprotocol/server-memory"
+            ],
+            "env": {
+                "MEMORY_FILE_PATH": "D:\\jhlee\\Arcive\\.memory\\memory.json"
+            }
+        },
+        "shrimp-task-manager": {
+            "command": "npx",
+            "args": [
+                "-y",
+                "mcp-shrimp-task-manager"
+            ],
+            "env": {
+                "DATA_DIR": "D:\\jhlee\\Arcive\\.shrimp",
+                "TEMPLATES_USE": "en",
+                "ENABLE_GUI": "true"
+            }
+        },
+        "context7": {
+            "command": "npx",
+            "args": ["-y", "@upstash/context7-mcp"],
+            "env": {
+                "DEFAULT_MINIMUM_TOKENS": "6000"
+            }
+        },
+        "unrealMCP": {
+            "command": "uv",
+            "args": [
+              "--directory",
+              "D:/jhlee/AI_Tools/mcp/unreal-mcp/Python",
+              "run",
+              "unreal_mcp_server.py"
+            ]
+        }
+    }
+}

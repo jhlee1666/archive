@@ -1,0 +1,452 @@
+# Gameplay State & Flags Management Instructions
+
+ARCHIVE 프로젝트의 게임플레이 상태 및 플래그 관리 규칙.
+
+> [!CRITICAL]
+> **핵심 3원칙**: Enum=진실원천 / 상태 전이 권한 강제 / ResetMode 명시 의무
+
+---
+
+## 1. 핵심 원칙 & 명명 규칙
+
+### 1.1 단일 진실 원천 (SSOT)
+
+```
+✅ Enum/변수 = Primary (유일한 진실)
+✅ Gameplay Tag = Derived Cache (파생 캐시)
+✅ 동기화: Enum → Tag (단방향만)
+❌ Tag → Enum 역동기화 금지
+❌ Tag 변경은 Manager만
+```
+
+### 1.2 상태 Enum
+
+**Format**: `E[Context]State`
+
+```cpp
+ERoomState { Locked, Unlocked, Active, Completed, Exited }
+EPuzzleState { Inactive, Active, Solving, Solved, Failed, Locked }
+EEventState { Pending, Triggered, InProgress, Completed, Cancelled }
+
+// 원칙: 명확한 전이 순서, 역방향은 리셋 함수로만
+```
+
+### 1.3 Boolean 플래그
+
+**Format**: `b[State/Action]`
+
+```cpp
+// 현재 상태
+bIsActive, bIsLocked, bIsCompleted, bIsTriggered
+
+// 과거 완료 (Persistent)
+bHasEntered, bHasCompleted, bHasTriggered, bHasCollected
+
+// 설정/옵션
+bEnableHints, bAllowSkip, bLoopOnComplete
+```
+
+### 1.4 카운터/컬렉션
+
+```cpp
+// 횟수
+OpenCount, AttemptCount, FailureCount, InteractionCount
+
+// 개수
+NumCollectedItems, NumActivePuzzles, NumCompletedRooms
+
+// 스택 (프로젝트 특화 - 누적 시스템)
+<SoundName>Stack, HintStack, EffectStack  // 예: CatCryStack
+
+// 타이머
+ElapsedTime, RemainingTime, FTimerHandle <Action>TimerHandle  // 예: InteractionTimerHandle
+
+// 배열 (복수형)
+ActivePuzzles, CollectedEvidence, SpawnedActors
+```
+
+### 1.5 Tag 매핑
+
+```
+ERoomState::Active      ↔ archive.room.[id].active
+ERoomState::Completed   ↔ archive.room.[id].completed
+EPuzzleState::Solved    ↔ archive.puzzle.[id].solved
+EEventState::Triggered  ↔ archive.event.[id].triggered
+```
+
+---
+
+## 2. 상태 전이 & 권한
+
+### 2.1 상태 변경 처리 순서
+
+```
+1. 이전 상태 정리 (타이머 해제, UI 숨김)
+2. 상태 변수 업데이트
+3. Gameplay Tag 동기화 (SyncGameplayTagsFromState())
+4. 이벤트 발생 (Dispatcher)
+5. UI 업데이트
+6. SaveGame 동기화 (Optional)
+```
+
+### 2.2 상태 전이 권한 (Ownership)
+
+```
+✅ 각 상태는 단일 Manager만 변경 권한
+✅ 다른 시스템은 Request/Command로 요청만
+❌ 권한 없는 직접 Set은 로그 + 거부
+
+권한 소유자:
+  RoomState   → BP_ARCHIVE_Room_[ID]_Manager
+  PuzzleState → BP_ARCHIVE_Puzzle_[ID]_Manager
+  EventState  → BP_ARCHIVE_Event_Orchestrator
+```
+
+**권한 검증**:
+```cpp
+Function: SetRoomState(NewState, Caller)
+  [Branch] Caller != Self?
+    → [Print] "Error: Unauthorized by {Caller}" → Return
+  [Continue] (정상 처리)
+```
+
+**외부 요청 (BPI)**:
+```cpp
+BPI_ARCHIVE_RoomStateRequest:
+  - RequestStateChange(NewState)
+  - RequestReset(ResetMode)
+
+구현: RequestStateChange → Validate → SetRoomState → OnResult
+```
+
+### 2.3 동시 상태 변경 (Concurrency)
+
+**Queue 방식 (권장)**:
+```cpp
+변수: StateChangeQueue, bIsApplyingChanges
+
+RequestStateChange(NewState, Priority)
+  → [Add to Queue] {NewState, Priority, Timestamp}
+
+ApplyQueuedChanges() // Tick/Timer 호출
+  → [Check] Queue 비었거나 Applying 중? → Return
+  → [Set] bIsApplyingChanges = true
+  → [Sort] by Priority → [Get First] → SetRoomState
+  → [Set] bIsApplyingChanges = false
+```
+
+**단일 Apply 지점**: Tick / Timer(0.1초) / StateCoordinator
+
+### 2.4 Tag 동기화
+
+```cpp
+Function: SyncGameplayTagsFromState()
+  [Get] TagSubsystem → TagContainer
+  [Remove by Prefix] "archive.room.[id]"
+  [Switch] CurrentRoomState
+    Active → [Add] "archive.room.[id].active"
+    Completed → [Add] "archive.room.[id].completed"
+                [Remove] "archive.room.[id].active"
+  [Print] "[Tag] State={State} | Synced"
+```
+
+**권한**: Manager의 SetRoomState() 내부만 호출 가능
+
+---
+
+## 3. 리셋 & 역방향 전이
+
+### 3.1 ResetMode 정의
+
+```
+✅ 역방향 전이는 반드시 ResetMode 명시
+✅ 각 Mode는 명확한 초기화/유지 범위
+❌ ResetMode 없는 역방향 절대 금지
+```
+
+| Mode | 초기화 | 유지 | 용도 |
+|------|--------|------|------|
+| **SoftReset** | Runtime 상태, 타이머, bIsInteracting | 카운터, bHasTriggered, Tag, SaveGame | 퍼즐 재시도, 체크포인트 |
+| **HardReset** | 카운터 0, Enum 초기화, Tag 정리, Actors 파괴 | SaveGame 진입기록, 전역진행도 | Room 재진입, 완전 초기화 |
+| **FullReset** | SaveGame 포함 전체, Level Reload | 설정파일, 업적 | 게임 재시작 |
+
+### 3.2 역방향 전이 규칙
+
+**허용 (AllowList + ResetMode)**:
+```cpp
+// Room
+Completed → Unlocked (HardReset 필수)
+Active → Unlocked (SoftReset 이상)
+
+// Puzzle
+Solved → Active (SoftReset 이상)
+Failed → Active (SoftReset 이상)
+
+// Event
+Completed → Pending (HardReset 필수)
+InProgress → Pending (SoftReset 이상)
+```
+
+**ResetMode별 허용 범위**:
+```
+SoftReset: 1단계 역방향 (Solving→Active)
+HardReset: 2~3단계 역방향 (Completed→Unlocked)
+FullReset: 모든 역방향
+```
+
+**구현**:
+```cpp
+Function: SetRoomState(NewState, ResetMode=None)
+  [Branch] IsReverse(Current, New)?
+    Yes → [Branch] ResetMode == None?
+            → [Print] "Error: ResetMode required" → Return
+          [Branch] !IsAllowedReverse(Current, New, Mode)?
+            → [Print] "Error: Mode insufficient" → Return
+          [Call] ApplyReset(Mode)
+  [Continue]
+```
+
+### 3.3 리셋 함수
+
+```cpp
+Function: ResetRoomState(ResetMode)  // Reset = 모드 기반 리셋 (역방향 전이)
+  [Branch] ResetMode == None? → Return
+
+  [Switch] ResetMode:
+    SoftReset →
+      [Set] PuzzleState = Active (if Solving)
+      [Clear] Timers, [Set] bIsInteracting = false
+      [Call] SyncGameplayTagsFromState()
+    
+    HardReset →
+      [Set] PuzzleState = Inactive, RoomState = Locked
+      [Set] OpenCount = 0, bHasTriggered = false
+      [Call] CleanupActors(), ClearTags(), SyncTags()
+    
+    FullReset →
+      [Call] ResetRoomState(HardReset)
+      [Get Subsystem] SaveGame → ClearData()
+      [Open Level] CurrentLevel
+
+  [Event] OnRoomStateReset(ResetMode)
+
+Note: Clear vs Reset 명명 규칙 통일
+  - Reset[System](Mode): 모드 기반 리셋 (SoftReset/HardReset/FullReset 구분)
+  - Clear[System](): 즉시 정리 (모드 없음, EndPlay용)
+  
+예시:
+  - ResetRoomState(HardReset) → 모드 기반 역방향 전이
+  - ClearAllAudioStacks() → 즉시 정리 (audio 시스템)
+```
+
+---
+
+## 4. Save/Load & Runtime 재구축
+
+### 4.1 Persistent vs Runtime
+
+**✅ SaveGame 저장 (Persistent)**:
+```cpp
+// 상태 Enum
+CurrentRoomState, CurrentPuzzleState, CurrentEventState
+
+// 카운터
+OpenCount, AttemptCount, CatCryStack, EffectStack
+
+// Persistent Flags
+bHasTriggered, bHasCompleted, bHasVisited, bHasCollected, bDoorRemoved
+
+// Tag (진행 상태)
+archive.room.[id].completed, archive.puzzle.[id].solved
+```
+
+**❌ SaveGame 제외 (Runtime)**:
+```cpp
+// 임시 상태
+bIsInteracting, bIsAnimating, bIsFading
+
+// 핸들/참조
+FTimerHandle, UAudioComponent*, USequencerPlayer*, Widget
+
+// 계산/렌더링
+ElapsedTime, CurrentFrame, DeltaTime, Material Instance
+```
+
+**구분 기준**:
+```
+Q1: 게임 종료 후 유지?        Yes → Persistent
+Q2: 다른 Room에서도 참조?      Yes → Persistent
+Q3: Load 후 재계산 가능?       Yes → Runtime
+```
+
+### 4.2 Load 후 재구축
+
+```cpp
+Function: RebuildRuntimeFlagsFromState()
+  // 1. Persistent → Runtime
+  [Switch] CurrentRoomState
+    Active → [Set] bIsRoomActive = true, bCanInteract = true
+             [Call] EnableRoomActors()
+    Completed → [Set] bIsRoomActive = false, bCanInteract = false
+                [Call] DisableRoomActors()
+
+  // 2. 카운터 → 파생
+  [Branch] OpenCount >= 10? → bShouldTriggerEnding = true
+  [Branch] AttemptCount > 3? → bShouldShowHint = true
+
+  // 3. Tag → Runtime
+  [Branch] HasTag("completed")? → ShowCompletedVisuals()
+
+  // 4. Actor 참조 재수집
+  [Call] CollectActorReferences(), RebindDispatchers()
+  [Print] "[Load] Runtime rebuilt"
+```
+
+**Load 시퀀스**:
+```cpp
+Function: LoadGameState()
+  1. [Load] SaveGameData
+  2. [Restore] CurrentRoomState, OpenCount, bHasTriggered
+  3. [Call] SyncGameplayTagsFromState()
+  4. [Call] RebuildRuntimeFlagsFromState() (★필수)
+  5. [Validate] 일관성 검증
+  6. [Event] OnGameStateLoaded
+```
+
+### 4.3 SaveGame 동기화 시점
+
+**자동**: Room 상태 변경, Puzzle 완료, 중요 이벤트, 방 퇴장  
+**수동**: 세이브 포인트, 체크포인트, 메뉴 저장
+
+---
+
+## 5. 디버그 & 금지패턴
+
+### 5.1 로그 포맷
+
+**Format**: `[State] [Context] Change=[Old]→[New] | Vars=[Key=Value]`
+
+```
+[State] Room<ID> Change=Locked→Unlocked | OpenCount=0
+[State] <Context> Change=Active→Solved | AttemptCount=3
+[Tag] Room<ID> State=Active | Synced=true
+[State] Queue Action=Added | State=Completed | QueueSize=2 | Priority=1
+[State] Reset Mode=HardReset | Success=true
+[Load] Runtime Action=Rebuilt | Success=true
+
+구체적 예시 (Room 구현 시):
+[State] Room001 Change=Locked→Unlocked | OpenCount=0
+[State] Puzzle Change=Active→Solved | AttemptCount=3
+[Tag] Room001 State=Active | Synced=true
+```
+
+### 5.2 디버그 커맨드 (Console)
+
+```cpp
+DebugSetRoomState [RoomID] [State]
+DebugResetRoom [RoomID] [ResetMode]
+DebugPrintRoomState [RoomID]
+DebugPrintTags [RoomID]
+
+// 권장: Console Command (Exec) > Debug UI > Keyboard
+```
+
+### 5.3 금지 패턴
+
+```cpp
+// ❌ 1. 상태 중복
+bIsActive + CurrentState (ERoomState::Active)
+→ ✅ CurrentState만 사용
+
+// ❌ 2. Tag만 사용
+모든 상태를 Tag로만 관리
+→ ✅ Enum (Primary) + Tag (Derived)
+
+// ❌ 3. Tag → Enum 역동기화
+외부가 Tag 변경 → Manager가 읽어서 Enum 업데이트
+→ ✅ Enum 변경 → Tag 동기화 (단방향)
+
+// ❌ 4. 상태 건너뛰기
+Locked → Completed
+→ ✅ Locked → Unlocked → Active → Completed
+
+// ❌ 5. 리셋 없이 역방향
+SetRoomState(Completed) ... SetRoomState(Active)
+→ ✅ ResetRoom(SoftReset) → Unlocked
+
+// ❌ 6. 권한 없는 변경
+Puzzle이 RoomState 직접 변경
+→ ✅ RequestStateChange() → Manager 검증
+
+// ❌ 7. Runtime Flags 저장
+SaveGameData.bIsInteracting = bIsInteracting
+→ ✅ Persistent만 저장, Load 후 Rebuild()
+
+// ❌ 8. 즉시 적용 (경합)
+OnPuzzleCompleted → SetRoomState(즉시)
+→ ✅ RequestStateChange() → Tick에서 Queue 적용
+```
+
+### 5.4 체크리스트
+
+```
+□ Enum을 진실 원천 정의 (Tag는 파생)
+□ 상태 그래프 명확히 정의
+□ Manager만 상태 변경 권한
+□ 역방향은 ResetMode 명시
+□ Persistent/Runtime 구분
+□ Load 후 RebuildRuntimeFlags() 구현
+□ 동시 변경은 Queue 방식
+□ 디버그 로그 포맷 준수
+□ 권한 없는 Set 거부
+□ Tag 동기화 단방향 (Enum→Tag)
+```
+
+### 5.5 Blueprint 필수 변수
+
+```cpp
+[Category: State]
+CurrentRoomState : ERoomState = Locked
+OpenCount : int32 = 0
+InteractionCount : int32 = 0
+
+[Category: Flags]
+bHasTriggered<Event> : bool = false  // 예: bHasTriggeredEvent
+
+[Category: Runtime (VisibleAnywhere)]
+bIsRoomActive : bool = false
+bCanInteract : bool = false
+```
+
+---
+
+## 부록: 구체적 예시 (Room 구현 시)
+
+```cpp
+// 변수 (플레이스홀더 → 구체적 예시)
+CurrentRoomState : ERoomState = Locked
+OpenCount : int32 = 0
+<SoundName>Stack : int32 = 0  // 예: CatCryStack
+b<EventName>Triggered : bool = false  // 예: bCensoredTriggered
+<EventName>EventState : EEventState = Pending  // 예: CensoredEventState
+
+// 정상 흐름
+Locked → Unlocked → Active → (OpenCount >= N) → Completed (Normal)
+
+구체적 예시:
+Locked → Unlocked → Active → (OpenCount >= 10) → Completed (Normal)
+
+// 특수 이벤트 흐름
+Active 유지 → (확률 X%) → <EventName>EventState: Pending→Triggered→InProgress
+→ b<EventName>Triggered = true → Completed → CurrentRoomState: Completed (Special)
+
+구체적 예시:
+Active 유지 → (확률 5%) → CensoredEventState: Pending→Triggered→InProgress
+→ bCensoredTriggered = true → Completed → CurrentRoomState: Completed (Hidden)
+
+// 리셋
+SoftReset: OpenCount 유지, bIsInteracting=false
+HardReset: OpenCount=0, CurrentRoomState=Locked
+```
+
+---

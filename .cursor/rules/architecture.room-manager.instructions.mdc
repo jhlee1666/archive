@@ -1,0 +1,693 @@
+---
+alwaysApply: false
+---
+# Room Manager Architecture Instructions
+
+ARCHIVE 프로젝트의 Room Manager 아키텍처 규칙. Room 단위의 게임플레이 로직을 관리하는 중앙 제어 시스템을 정의합니다.
+
+> [!CRITICAL]
+> **단일 결정 주체 원칙**: Room Manager는 Room 내 모든 결정(확률, 상태, 이벤트)의 유일한 권한자입니다.
+
+> [!IMPORTANT] **v4.3 핵심 변경 (TRUE ZERO SEARCH + 회피 방지)**
+> 
+> **🔥 검색 완전 금지 (함수 레벨)**:
+> - **GetActorOfClass, GetAllActorsOfClass, GetAllActorsWithTag** 절대 금지
+> - **UGameplayStatics::Get\*** 류 검색 함수 절대 금지
+> - **GetPlayerController, GetGameInstance** 경유 검색 금지
+> - **RoomManagerProvider**를 통해서만 Manager 참조 (에디터 할당)
+> - **예외**: Manager Singleton Check, 디버그 커맨드 (Editor Only)
+> 
+> **🔥 Sequencer 제한**:
+> - Sequencer는 **Manager Event Track만 호출**
+> - Transform/Animation/Visibility/Audio Track 직접 제어 **절대 금지**
+> 
+> **✅ 유일한 표준 패턴**:
+> ```
+> 1. Level에 Provider + Manager 배치
+> 2. Provider의 RoomManager 변수에 Manager 할당 (에디터)
+> 3. Actor의 ManagerProvider 변수에 Provider 할당 (에디터)
+> 4. Actor BeginPlay: Provider→GetRoomManager() → CachedManager 저장
+> 5. Event/EndPlay: CachedManager 사용 (재검색 금지)
+> ```
+> 
+> **⚠️ 예외 (2가지만)**:
+> - Manager Singleton Check (Manager BeginPlay만)
+> - 디버그 커맨드 (Editor Only)
+
+---
+
+## 1. 핵심 원칙
+
+### 1.1 단일 결정 주체 (Single Decision Authority)
+
+```
+Manager → 결정 (Decision Layer)
+  ✅ 확률 굴림, 상태 변경, 이벤트 트리거, 타이밍 제어
+  ✅ Actor에게 명령 전달 (Interface/Direct Call)
+  ❌ 렌더링/애니메이션/물리/충돌 직접 실행 금지
+
+Actor → 실행 (Execution Layer)
+  ✅ Manager 명령 수신 후 실행
+  ✅ 입력 받아 Manager에게 보고
+  ❌ 자율 결정/행동 금지
+```
+
+### 1.2 적용 범위
+
+**✅ 적용 대상**: `BP_<Project>_Room_[RoomID]_Manager` (모든 Room)  
+**❌ 적용 제외**: Level Blueprint, UI Widget, Subsystem
+
+---
+
+## 2. Manager 규칙
+
+### 2.1 명명 규칙
+
+**✅ MUST**: `BP_<Project>_Room_[RoomID]_Manager`
+
+```
+예시:
+  BP_ARCHIVE_Room_001_Manager
+  BP_ARCHIVE_Room_103_Manager
+  BP_ARCHIVE_Room_Base_Manager  // 부모 클래스
+```
+
+### 2.2 필수 책임
+
+**결정 (Decision)**:
+- 확률 굴림 (퍼즐 결과, 랜덤 이벤트)
+- 상태 변경 (Room/Puzzle 상태)
+- 분기 판정 (엔딩/진행 조건)
+- 타이밍 제어 (Delay, Timer)
+
+**명령 (Instruction)**:
+- Actor에게 실행 명령 전달 (Interface/Direct Call)
+- 오디오/VFX/시퀀스 시스템에 명령
+
+**통신 중재**:
+- Interactable Actor로부터 입력 수신
+- Puzzle Actor에게 결과 전달
+- UI Widget에게 상태 알림
+
+### 2.3 금지 행동
+
+❌ **MUST NOT**:
+- Mesh 표시/숨김 직접 실행
+- 애니메이션 재생 직접 실행
+- Enhanced Input 직접 처리
+- Widget 표시/숨김 직접 제어
+- Overlap/Hit 이벤트 직접 처리
+
+**원칙**: Manager는 **명령만**, Actor는 **실행만**
+
+### 2.4 생명주기
+
+**✅ MUST: Placed Actor 방식**:
+- Room Level에 Manager 미리 배치 (정확히 1개)
+- 에디터에서 변수 설정
+- Level Streaming Unload 시 자동 제거
+
+**❌ MUST NOT**: SpawnActor로 Manager 동적 생성
+
+**BeginPlay**:
+```
+1. 중복 검사 (Manager Singleton Check)
+2. 변수 초기화
+3. Actor 등록 대기 (Self-Register)
+4. Subsystem/SaveGame 상태 복원
+5. Event Dispatcher 바인딩
+```
+
+**EndPlay**:
+```
+1. Audio/VFX 정리
+2. Event Dispatcher 언바인딩
+3. SaveGame 저장 (Optional)
+4. 참조 정리
+```
+
+---
+
+## 3. Provider 패턴 (유일 표준)
+
+### 3.1 RoomManagerProvider (구체 패턴)
+
+**Blueprint 클래스 구조** (정답 패턴):
+```
+BP_<Project>_RoomManagerProvider
+  Base Class: AActor
+  Placed in: L_<Project>_Room_[RoomID]
+  
+  [Category: "Manager Reference"]
+    RoomManager: BP_<Project>_Room_[RoomID]_Manager
+      - Instance Editable: true
+      - Expose on Spawn: false
+      - Tooltip: "Manager reference assigned in editor"
+  
+  Function: GetRoomManager() → BP_<Project>_Room_[RoomID]_Manager
+    Input: None
+    Output: RoomManager
+    Implementation:
+      [Return Node] RoomManager
+```
+
+**C++ 인터페이스 (Optional)**:
+```cpp
+// IRoomManagerProvider.h
+UINTERFACE(MinimalAPI, Blueprintable)
+class URoomManagerProvider : public UInterface
+{
+    GENERATED_BODY()
+};
+
+class IRoomManagerProvider
+{
+    GENERATED_BODY()
+
+public:
+    UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "Room Manager")
+    AActor* GetRoomManager() const;
+};
+```
+
+**배치**:
+```
+Level: L_<Project>_Room_[RoomID]
+  ├─ BP_<Project>_RoomManagerProvider (1개)
+  │   └─ RoomManager: [에디터에서 Manager 선택]
+  ├─ BP_<Project>_Room_[RoomID]_Manager (1개)
+  └─ BP_<Project>_Interactable_[Type]
+      └─ ManagerProvider: [에디터에서 Provider 선택]
+```
+
+### 3.2 Self-Register Pattern (정답 패턴)
+
+**Actor 변수 구조** (필수):
+```
+BP_<Project>_Interactable_[Type]
+
+[Category: "References|Manager"]
+  ManagerProvider: BP_<Project>_RoomManagerProvider
+    - Variable Type: Object Reference
+    - Instance Editable: true
+    - Expose on Spawn: false
+    - Tooltip: "Provider assigned in editor (NEVER search)"
+    
+  CachedManager: BP_<Project>_Room_[RoomID]_Manager
+    - Variable Type: Object Reference
+    - Instance Editable: false (BeginPlay에서만 설정)
+    - Expose on Spawn: false
+    - Tooltip: "Cached manager reference from Provider"
+```
+
+**Actor BeginPlay 구현** (정답 패턴):
+```
+Event BeginPlay:
+  [Branch] IsValid(ManagerProvider)?
+    No ↓
+      [Print String] "Error: ManagerProvider not assigned" (Red)
+      [Print String] "Assign Provider in editor Details panel" (Yellow)
+      [Return]
+    Yes ↓
+      [Function Call] ManagerProvider→GetRoomManager() → Manager
+        ↓
+      [Branch] IsValid(Manager)?
+        No ↓
+          [Print String] "Error: Manager is null" (Red)
+          [Return]
+        Yes ↓
+          [Set] CachedManager = Manager  // 캐시 저장 (재검색 금지)
+            ↓
+          [Does Implement Interface?] BPI_<Project>_RoomManagement
+            No ↓
+              [Print String] "Error: Manager missing interface" (Red)
+              [Return]
+            Yes ↓
+              [Interface Message] RegisterInteractable(Self)
+              [Print String] "Self-registered to Manager" (Green)
+
+Event EndPlay:
+  [Branch] IsValid(CachedManager)?
+    Yes ↓
+      [Interface Message] UnregisterActor(Self)
+      [Print String] "Unregistered from Manager" (Yellow)
+```
+
+**C++ 패턴 (Optional)**:
+```cpp
+// UARCHIVE_InteractableActor.h
+UCLASS()
+class AARCHIVE_InteractableActor : public AActor
+{
+    GENERATED_BODY()
+
+protected:
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "References|Manager",
+        meta = (Tooltip = "Provider assigned in editor (NEVER search)"))
+    TObjectPtr<AActor> ManagerProvider;
+
+    UPROPERTY(BlueprintReadOnly, Category = "References|Manager")
+    TObjectPtr<AActor> CachedManager;
+
+    virtual void BeginPlay() override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+};
+```
+
+**Manager 구현** (정답 패턴):
+```
+Interface: BPI_<Project>_RoomManagement
+Functions:
+  - RegisterInteractable(Actor: AActor) → void
+  - RegisterPuzzle(Actor: AActor) → void
+  - UnregisterActor(Actor: AActor) → void
+
+BP_<Project>_Room_[RoomID]_Manager
+
+[Category: "References|Registered"]
+  RegisteredInteractables: TArray<AActor*>
+    - Variable Type: Array of Actor Object References
+    - Instance Editable: false
+    - Tooltip: "Self-registered interactable actors"
+    
+  RegisteredPuzzles: TArray<AActor*>
+    - Variable Type: Array of Actor Object References
+    - Instance Editable: false
+    - Tooltip: "Self-registered puzzle actors"
+
+Function: RegisterInteractable(Actor: AActor)
+Implementation:
+  [Branch] IsValid(Actor)?
+    No ↓
+      [Print String] "Warning: Invalid Actor registration" (Orange)
+      [Return]
+    Yes ↓
+      [Array Add Unique] RegisteredInteractables, Actor
+      [Print String] "Registered: [Actor Display Name]" (Green)
+      [Print String] "Total Interactables: [Array Length]" (Cyan)
+```
+
+**C++ 구현 (Optional)**:
+```cpp
+// BPI_RoomManagement.h
+UINTERFACE(MinimalAPI, Blueprintable)
+class URoomManagement : public UInterface
+{
+    GENERATED_BODY()
+};
+
+class IRoomManagement
+{
+    GENERATED_BODY()
+
+public:
+    UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "Room Manager")
+    void RegisterInteractable(AActor* Actor);
+
+    UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "Room Manager")
+    void RegisterPuzzle(AActor* Actor);
+
+    UFUNCTION(BlueprintCallable, BlueprintNativeEvent, Category = "Room Manager")
+    void UnregisterActor(AActor* Actor);
+};
+```
+
+### 3.3 검색 금지 (함수 레벨 명시)
+
+**❌ MUST NOT: 금지된 검색 함수 (완전 목록)**:
+
+**Blueprint 노드**:
+```
+❌ [Get Actor of Class] (모든 대상)
+❌ [Get All Actors of Class] (모든 대상)
+❌ [Get Actors with Tag] (모든 대상)
+❌ [Get Actors with Interface] (모든 대상)
+❌ [Find All Actors with Tag]
+❌ [Find All Actors of Class]
+```
+
+**C++ 함수**:
+```cpp
+❌ UGameplayStatics::GetActorOfClass()
+❌ UGameplayStatics::GetAllActorsOfClass()
+❌ UGameplayStatics::GetAllActorsWithTag()
+❌ UGameplayStatics::GetAllActorsWithInterface()
+❌ UWorld::GetFirstPlayerController() (Provider 검색 시)
+❌ UWorld::GetPlayerController() (Provider 검색 시)
+❌ AGameModeBase::FindPlayerStart() (우회 검색)
+❌ Custom Subsystem→FindManager() (우회 검색)
+❌ GameInstance→GetManager() (우회 검색)
+```
+
+**회피 루트 차단**:
+```
+❌ Tag 기반 검색 (Actor Tag, Gameplay Tag 모두)
+❌ Interface 기반 검색 (BPI_RoomManagement 포함)
+❌ Name 기반 검색 (FindActor, FindObject)
+❌ Class 기반 검색 (TActorIterator, TObjectIterator)
+❌ Subsystem 경유 검색 (Custom FindManager 함수)
+❌ GameInstance 경유 검색 (Custom GetManager 함수)
+```
+
+**⚠️ 예외 (2가지만 - 함수 레벨 명시)**:
+
+**예외 1: Manager Singleton Check (Manager 자신만)**
+```
+Manager BeginPlay (ONLY):
+  [Get All Actors of Class] BP_<Project>_Room_[RoomID]_Manager
+  [Branch] Array Length > 1?
+    Yes → [Destroy Actor]
+
+C++ Equivalent:
+  TArray<AActor*> Managers;
+  UGameplayStatics::GetAllActorsOfClass(World, ThisClass, Managers);
+  if (Managers.Num() > 1) { Destroy(); }
+```
+
+**예외 2: 디버그 커맨드 (Editor Only, Development Build Only)**
+```
+Console Command: DebugListManagers
+  [Get All Actors of Class] BP_<Project>_Room_Base_Manager
+
+C++ Equivalent:
+  #if WITH_EDITOR || UE_BUILD_DEVELOPMENT
+  TArray<AActor*> Managers;
+  UGameplayStatics::GetAllActorsOfClass(World, UARCHIVERoomManager::StaticClass(), Managers);
+  #endif
+```
+
+**❌ 절대 금지 (예외 없음)**:
+```
+Actor/Pawn/Character BeginPlay/Tick/Event에서:
+  ❌ GetActorOfClass
+  ❌ GetAllActorsOfClass
+  ❌ GetPlayerController (Provider 검색 시)
+  ❌ GetGameInstance (Manager 검색 시)
+
+PlayerController BeginPlay/Tick/Event에서:
+  ❌ GetActorOfClass (Provider/Manager 검색)
+  ❌ GetAllActorsOfClass (Provider/Manager 검색)
+
+UI Widget Construct/Tick에서:
+  ❌ GetActorOfClass (Provider/Manager 검색)
+  ❌ GetAllActorsOfClass (Provider/Manager 검색)
+  ❌ GetOwningPlayer()→GetPawn()→FindComponent (우회 검색)
+
+Shipping Build에서:
+  ❌ 위 모든 검색 함수 사용
+  ❌ WITH_EDITOR, UE_BUILD_DEVELOPMENT 외부에서 검색
+```
+
+---
+
+## 4. 통신 패턴
+
+### 4.1 Blueprint Interface (Actor ↔ Manager)
+
+**사용 시기**: 1:1 통신, 반환값 필요, 타입 안전성
+
+**Interface**: `BPI_<Project>_RoomInteraction`
+```
+- OnInteracted(Instigator: AActor) → void
+- RequestPuzzleResult() → EPuzzleResult
+- GetRoomState() → ERoomState
+```
+
+**Actor → Manager**:
+```
+Function: OnPlayerInteract()
+  [Branch] IsValid(CachedManager)?
+    Yes ↓
+      [Interface Message] OnInteracted(Self)
+```
+
+### 4.2 Event Dispatcher (Manager → Multiple)
+
+**사용 시기**: 1:N 통신, UI 상태 알림
+
+**Manager**:
+```
+[Category: "Events"]
+  OnRoomStateChanged: Event Dispatcher (ERoomState)
+  OnPuzzleCompleted: Event Dispatcher (EPuzzleResult)
+```
+
+**Widget**:
+```
+Event Construct:
+  ManagerProvider→GetRoomManager() → Manager
+  [Bind Event to OnRoomStateChanged] → UpdateUI
+  [Set] CachedManager = Manager
+
+Event Destruct:
+  [Unbind All Events from OnRoomStateChanged]
+```
+
+### 4.3 통신 방향 규칙
+
+**✅ 허용**:
+```
+Interactable Actor → (Interface) → Manager
+Manager → (Interface/Dispatcher) → Puzzle Actor
+Manager → (Dispatcher) → UI Widget
+Manager → (Command) → Audio/VFX System
+```
+
+**❌ 금지**:
+```
+Interactable Actor → Puzzle Actor (Manager 우회)
+UI Widget → Manager → Puzzle Actor (UI가 로직 호출)
+Actor → Actor 직접 통신
+```
+
+### 4.4 Sequencer 제한
+
+**✅ MUST**: Manager가 Sequencer 시작, Event Track만 사용
+
+**Sequencer 정책**:
+```
+✅ Event Track → Manager Function만 호출
+❌ Transform/Animation/Visibility/Audio Track 사용 금지
+❌ Event Track에서 Actor 직접 제어 금지
+```
+
+**패턴**:
+```
+Sequencer Event Track:
+  → Manager→OnCinematicEvent("DoorOpen")
+
+Manager Function: OnCinematicEvent(EventName)
+  [Switch on String] EventName
+    "DoorOpen": [Interface Call] DoorActor→Open()
+```
+
+---
+
+## 5. Anti-Patterns (절대 금지)
+
+### 5.1 Level Blueprint 사용
+
+```
+❌ Bad: L_<Project>_Room_[RoomID] Level Blueprint에 로직
+✅ Good: BP_<Project>_Room_[RoomID]_Manager에 모든 로직
+```
+
+### 5.2 Manager 직접 실행
+
+```
+❌ Bad:
+  Manager → [Set Visibility] Mesh, Hidden
+  
+✅ Good:
+  Manager → [Interface Call] Actor→Hide()
+  Actor → [Set Visibility] Mesh, Hidden
+```
+
+### 5.3 검색 기반 참조
+
+```
+❌ Bad:
+  Actor BeginPlay:
+    [Get Actor of Class] Manager
+
+✅ Good:
+  Actor BeginPlay:
+    ManagerProvider→GetRoomManager() → CachedManager
+```
+
+---
+
+## 6. PlayerController 패턴
+
+**✅ MUST**: PlayerController도 에디터에서 Provider 할당 (검색 금지)
+
+```
+BP_<Project>_PlayerController
+
+[Category: "References"]
+  RoomProvider: BP_<Project>_RoomManagerProvider (InstanceEditable)
+
+Event BeginPlay:
+  [Branch] IsValid(RoomProvider)?
+    Yes → [Print String] "Provider assigned"
+
+Function: ShowRoomUI()
+  [Create Widget] WBP_<Project>_RoomUI
+  [Set] Widget→ManagerProvider = RoomProvider
+  [Add to Viewport] Widget
+```
+
+**배치**: GameMode에서 PlayerController 기본값의 RoomProvider에 Provider 선택
+
+---
+
+## 7. Base Manager 구조 (Optional)
+
+**⚠️ ONLY IF**: Room 2개 이상, 공통 로직 3개 이상
+
+**Base Manager** (`BP_<Project>_Room_Base_Manager`):
+```
+Variables:
+  - CurrentRoomState: ERoomState
+  - InteractionCount: int32
+  - RegisteredInteractables: TArray<AActor*>
+  - OnRoomStateChanged: Event Dispatcher
+
+Functions:
+  - InitializeRoom()
+  - SetRoomState(NewState)
+  - ResetRoom(Level)
+  - ValidateReferences() (Virtual)
+```
+
+**Room Specific Manager**:
+```
+Extends: BP_<Project>_Room_Base_Manager
+
+Variables (Room 특화):
+  - EventCounter: int32
+  - InteractableRef: BP_<Project>_Interactable_[Type]
+
+Functions (Room 특화):
+  - HandleInteraction()
+  - RollPuzzleResult() → EPuzzleResult
+
+Data Assets:
+  - RoomDataAsset: DA_<Project>_Room_[RoomID]
+  - PuzzleDataAsset: DA_<Project>_Puzzle_[Type]
+```
+
+**원칙**: 로직은 부모에서, 데이터만 자식에서, Room별 차이는 Data Asset으로
+
+---
+
+## 8. SaveGame 연동
+
+**✅ 저장**:
+```
+CurrentRoomState: ERoomState → int32
+InteractionCount: int32
+EventCounter: int32
+bSpecialEventTriggered: bool
+CollectedEvidence: TArray<FName>
+```
+
+**❌ 저장 금지**:
+```
+RegisteredInteractables (런타임 재등록)
+Actor References (런타임 재수집)
+Audio Components (임시 상태)
+```
+
+**저장 시점**: Room 상태 변경, 중요 이벤트  
+**로드 시점**: BeginPlay (InitializeRoom)
+
+---
+
+## 9. 디버그
+
+**로그 Format**: `[Manager] [Context] Action=[Action] | State=[State] | Variables=[Key=Value]`
+
+**예시**:
+```
+[Manager] Room001 Action=Register | Actor=InteractableActor | Count=5
+[Manager] Room001 Action=StateChange | State=Active→Completed | OpenCount=10
+[Manager] Room001 Action=Reset | ResetMode=HardReset | Success=true
+```
+
+**치트 커맨드**:
+```
+DebugSetRoomState [RoomID] [State]
+DebugForceResult [Result]
+DebugResetRoom [RoomID]
+DebugPrintManagerState
+DebugListRegisteredActors
+```
+
+---
+
+## 10. 지침 우선순위
+
+```
+1. architecture.room-manager.instructions.mdc ⭐ CRITICAL v4.3
+   → Manager가 유일한 결정 주체
+   → RoomManagerProvider 패턴 유일 표준 (구체 패턴 명시)
+   → 검색 완전 금지 (함수 레벨, 회피 루트 차단, 예외 2개)
+   → Sequencer Event Track만 허용
+
+2. gameplay.state-flags.instructions.mdc
+3. gameplay.probability-system.instructions.mdc
+4. audio.layered-stack.instructions.mdc
+5. cinematic.event-sequence.instructions.mdc
+```
+
+**핵심 강제 규칙 (절대 위반 불가)**:
+
+**🔥 ZERO Search Policy (함수 레벨)**:
+```
+❌ 금지된 검색 함수:
+  - GetActorOfClass, GetAllActorsOfClass
+  - GetAllActorsWithTag, GetAllActorsWithInterface
+  - UGameplayStatics::Get* 류 함수
+  - GetPlayerController, GetGameInstance (Manager/Provider 검색 시)
+  - TActorIterator, TObjectIterator (Manager/Provider 검색 시)
+  - Custom Subsystem→Find* 함수
+
+✅ 유일한 허용 패턴:
+  - RoomManagerProvider 사용 (에디터 할당)
+  - Provider→GetRoomManager() → CachedManager
+  - BeginPlay에서 Manager 캐시
+  - Event/EndPlay에서 CachedManager 사용 (재검색 금지)
+
+⚠️ 예외 (2가지):
+  - Manager Singleton Check (Manager BeginPlay만)
+  - Debug Command (Editor Only)
+```
+
+**🔥 Sequencer Event Track Only**:
+```
+❌ Transform/Animation/Visibility/Audio Track 직접 제어
+✅ Event Track → Manager Event → Manager → Actor
+```
+
+**✅ 참조 흐름 (유일 표준)**:
+```
+Level (에디터):
+  Provider → RoomManager 할당
+  Actor → ManagerProvider 할당
+
+Runtime (BeginPlay):
+  Actor → ManagerProvider→GetRoomManager() → CachedManager
+
+Event/EndPlay:
+  Actor → CachedManager 사용 (검색 없음)
+```
+
+**⚠️ 예외 (2가지만)**:
+```
+✅ Manager Singleton Check (Manager BeginPlay)
+✅ Debug Command (Editor Only)
+❌ 그 외 모든 검색 금지
+```
+
+---

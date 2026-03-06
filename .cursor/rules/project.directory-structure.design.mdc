@@ -1,0 +1,856 @@
+---
+alwaysApply: true
+---
+## 2. 각 최상위 폴더의 목적 및 포함/금지 항목
+
+### 2.1 Content/Archive/
+
+**목적**: 프로젝트의 모든 Gameplay 및 리소스 에셋을 포함하는 최상위 컨테이너
+
+**포함**:
+- 모든 Blueprint 클래스 (BP_ARCHIVE_*)
+- 모든 Widget (WBP_ARCHIVE_*)
+- 모든 Enhanced Input 에셋 (IA_ARCHIVE_*, IMC_ARCHIVE_*)
+- 모든 Data Asset/Table (DA_ARCHIVE_*, DT_ARCHIVE_*)
+- 모든 레벨/맵 파일 (L_ARCHIVE_*)
+- 모든 리소스 파일 (Materials, Textures, Audio, Animations)
+
+**금지**:
+- C++ 소스 코드 (.h, .cpp)
+- Config 설정 파일 (.ini)
+- 플러그인 파일
+
+---
+
+### 2.2 Content/Archive/Blueprints/
+
+**목적**: Blueprint 클래스 전용 폴더
+
+**포함**:
+- BP_ARCHIVE_Puzzle_* (퍼즐 게임플레이 로직)
+- BP_ARCHIVE_Interactable_* (상호작용 가능 오브젝트)
+- BP_ARCHIVE_Room_* (방별 특수 액터)
+- BP_ARCHIVE_System_* (Blueprint 전용 시스템/매니저)
+- BP_ARCHIVE_Actor_* (일반 액터)
+- BP_ARCHIVE_Character_* (캐릭터)
+- BP_ARCHIVE_Component_* (재사용 가능 컴포넌트)
+
+**금지**:
+- C++ 코드
+- Widget (UI 폴더로 이동)
+- Data Asset (Data 폴더로 이동)
+- 레벨 파일 (Maps 폴더로 이동)
+
+**하위 폴더 기준**:
+- `Core/`: PlayerController, GameMode, GameInstance 등 핵심 시스템
+- `Puzzles/`: 퍼즐 게임플레이 로직
+- `Interactables/`: 플레이어 상호작용 오브젝트
+- `Rooms/`: 특정 방에만 존재하는 로직
+- `Systems/`: 게임 전역 시스템/매니저 (BP only)
+- `Actors/`, `Characters/`, `Components/`: 일반 분류
+
+---
+
+### 2.3 Content/Archive/UI/
+
+**목적**: UMG Widget 전용 폴더
+
+**포함**:
+- WBP_ARCHIVE_HUD_* (항상 표시되는 HUD)
+- WBP_ARCHIVE_Menu_* (전체 화면 메뉴)
+- WBP_ARCHIVE_Panel_* (주요 기능 UI)
+- WBP_ARCHIVE_Puzzle_* (퍼즐 전용 UI)
+- WBP_ARCHIVE_Widget_* (재사용 가능 작은 컴포넌트)
+- WBP_ARCHIVE_Overlay_* (화면 전체 덮는 임시 UI)
+
+**금지**:
+- Blueprint Actor (Blueprints 폴더로 이동)
+- C++ 코드
+- 3D 에셋
+
+**하위 폴더 기준**:
+- `HUD/`: 게임플레이 중 항상 표시
+- `Menus/`: 전체 화면 메뉴
+- `Panels/`: 인벤토리, 노트북, 맵 등 주요 기능 UI
+- `Puzzles/`: 퍼즐 인터페이스
+- `Widgets/`: 재사용 위젯 컴포넌트
+- `Overlays/`: 페이드, 로딩 등 전체 화면 오버레이
+
+---
+
+### 2.4 Content/Archive/Input/
+
+**목적**: Enhanced Input System 에셋 전용
+
+**포함**:
+- IA_ARCHIVE_* (Input Action)
+- IMC_ARCHIVE_* (Input Mapping Context)
+
+**금지**:
+- Blueprint, Widget, Data Asset 등 기타 에셋
+- 레거시 Input 설정 (ProjectSettings에서 Enhanced Input 활성화 필수)
+
+**하위 폴더 기준**:
+- `Actions/`: IA_ARCHIVE_Move, IA_ARCHIVE_Interact, IA_ARCHIVE_Examine 등
+- `Contexts/`: IMC_ARCHIVE_Gameplay, IMC_ARCHIVE_Menu, IMC_ARCHIVE_Puzzle 등
+
+---
+
+### 2.5 Content/Archive/Data/
+
+**목적**: Data Asset 및 Data Table 전용
+
+**포함**:
+- DA_ARCHIVE_Room_* (방 정의)
+- DA_ARCHIVE_Puzzle_* (퍼즐 정의)
+- DA_ARCHIVE_Evidence_* (증거 아이템 정의)
+- DA_ARCHIVE_Chapter_* (챕터 정의)
+- DT_ARCHIVE_* (Data Table)
+
+**금지**:
+- Blueprint, Widget
+- C++ 코드
+
+**하위 폴더 기준**:
+- `Rooms/`: 방 정의 Data Asset
+- `Puzzles/`: 퍼즐 정의 Data Asset
+- `Evidence/`: 증거 아이템 Data Asset
+- `Chapters/`: 챕터/스토리 정의 Data Asset
+- `Tables/`: Data Table (Room 목록, 다이얼로그 텍스트, 다국어 등)
+
+---
+
+### 2.6 Content/Archive/Maps/
+
+**목적**: 레벨/맵 파일 전용
+
+**포함**:
+- L_ARCHIVE_Room_* (Room 단위 게임플레이 맵)
+- L_ARCHIVE_Menu_* (메뉴/시스템 맵)
+- L_ARCHIVE_Sublevel_* (동적 로드/언로드 Sublevel)
+- L_ARCHIVE_Persistent_* (항상 로드되는 영구 레벨)
+
+**금지**:
+- Blueprint Actor (맵에 배치는 가능하지만, 에셋은 Blueprints 폴더)
+- Data Asset, Widget
+
+**하위 폴더 기준**:
+- `Rooms/`: L_ARCHIVE_Room_103, L_ARCHIVE_Room_204_Office 등
+- `Menus/`: L_ARCHIVE_Menu_Main, L_ARCHIVE_Loading 등
+- `Sublevels/`: Room별 하위 폴더 조직 (Room103/, Room204/, Shared/)
+  - Room별: L_ARCHIVE_Sublevel_[RoomID]_[Type]
+  - 공유: L_ARCHIVE_Sublevel_Shared_[Type]
+- `Persistent/`: L_ARCHIVE_Persistent_Chapter01 등
+
+---
+
+### 2.7 Content/Archive/Materials/ & Textures/
+
+**목적**: 머티리얼 및 텍스처 리소스 관리
+
+**포함**:
+- M_ARCHIVE_[Category]_[Name] (Master Material)
+- MI_ARCHIVE_[Category]_[Name]_[Variant] (Material Instance)
+- T_ARCHIVE_[Category]_[Name]_[Suffix] (Texture)
+- 모든 프로젝트 리소스에 ARCHIVE prefix 적용
+
+**금지**:
+- Blueprint, Widget, Data Asset
+- 코드 파일
+
+**하위 구조**: 기능별 분류 (UI/, Environment/, Props/, Characters/)
+
+---
+
+### 2.8 Content/Archive/Audio/ & Animations/
+
+**목적**: 오디오 및 애니메이션 리소스 관리
+
+**포함**:
+- SC_ARCHIVE_[Type]_[Name] (Sound Cue)
+- SW_ARCHIVE_[Type]_[Name] (Sound Wave)
+- AS_ARCHIVE_[Category]_[Name] (Animation Sequence)
+- ABP_ARCHIVE_[Category]_[Name] (Animation Blueprint)
+- 모든 프로젝트 리소스에 ARCHIVE prefix 적용
+
+**금지**:
+- Blueprint Actor, Widget, Data Asset
+
+**하위 구조**: 
+- `Music/`: 배경 음악, 주제가 등
+- `SFX/`: 효과음, 환경 사운드 등
+- `Voice/`: 음성, 내레이션 등
+
+---
+
+### 2.9 Source/Archive/
+
+**목적**: C++ 소스 코드 전용
+
+**포함**:
+- .h (헤더 파일) - Public 폴더
+- .cpp (구현 파일) - Private 폴더
+- UARCHIVE*, AARCHIVE*, FARCHIVE*, IARCHIVE* 클래스
+
+**금지**:
+- Blueprint 에셋
+- Data Asset, Widget
+- 리소스 파일
+
+**하위 폴더 기준** (Public/Private 동일 구조):
+- `Core/`: GameMode, GameInstance, PlayerController
+- `Subsystems/`: UARCHIVEEvidenceSubsystem, UARCHIVEPuzzleSubsystem 등 (Manager 명명 금지)
+- `Components/`: UARCHIVEInventoryComponent, UARCHIVEInteractionComponent 등
+- `Interactables/`: AARCHIVEInteractableActor, IARCHIVEInteractable 등
+- `Puzzles/`: 퍼즐 로직 클래스
+- `SaveGame/`: UARCHIVESaveGame, UARCHIVEProgressSaveGame 등
+- `Data/`: FARCHIVESaveData, FARCHIVERoomInfo 등 구조체, Data Asset 클래스
+
+---
+
+### 2.10 Config/
+
+**목적**: UE5 설정 파일 저장
+
+**포함**:
+- DefaultEngine.ini (엔진 설정)
+- DefaultGame.ini (게임 설정, 에셋 레지스트리)
+- DefaultInput.ini (Enhanced Input 매핑)
+- DefaultGameplayTags.ini (Gameplay Tag 정의)
+- DefaultEditor.ini (에디터 설정)
+
+**금지**:
+- 에셋 파일
+- 소스 코드
+
+---
+
+## 3. 주요 폴더별 대표 예시 3개 (네이밍 규칙 준수)
+
+### 3.1 Content/Archive/Blueprints/Puzzles/
+
+네이밍 패턴: `BP_ARCHIVE_Puzzle_[PuzzleName]`
+
+1. **BP_ARCHIVE_Puzzle_CodeLock**
+   - 설명: 코드 입력 퍼즐 게임플레이 로직
+   - 부모 클래스: AActor 또는 AARCHIVEInteractableActor
+   - 주요 기능: 코드 입력 검증, 성공/실패 이벤트, 힌트 요청 처리
+
+2. **BP_ARCHIVE_Puzzle_WireConnect**
+   - 설명: 전선 연결 퍼즐 게임플레이 로직
+   - 부모 클래스: AActor
+   - 주요 기능: 전선 연결 상태 추적, 올바른 연결 검증, 퍼즐 완료 시 이벤트
+
+3. **BP_ARCHIVE_Puzzle_SafeDial**
+   - 설명: 금고 다이얼 퍼즐 게임플레이 로직
+   - 부모 클래스: AARCHIVEInteractableActor
+   - 주요 기능: 다이얼 회전 입력, 조합 검증, 잠금 해제
+
+---
+
+### 3.2 Content/Archive/Blueprints/Interactables/
+
+네이밍 패턴: `BP_ARCHIVE_Interactable_[ObjectType]`
+
+1. **BP_ARCHIVE_Interactable_Document**
+   - 설명: 읽을 수 있는 문서 증거
+   - 부모 클래스: AARCHIVEInteractableActor
+   - 주요 기능: 상호작용 시 문서 읽기 UI 표시, 증거 수집, Gameplay Tag 추가
+
+2. **BP_ARCHIVE_Interactable_Photo**
+   - 설명: 사진 증거 오브젝트
+   - 부모 클래스: AARCHIVEInteractableActor
+   - 주요 기능: 사진 확대/축소, 증거 노트북에 추가, 상세 조사 모드
+
+3. **BP_ARCHIVE_Interactable_Terminal**
+   - 설명: 컴퓨터 터미널 상호작용
+   - 부모 클래스: AARCHIVEInteractableActor
+   - 주요 기능: 터미널 UI 열기, 파일 탐색, 패스워드 입력
+
+---
+
+### 3.3 Content/Archive/UI/Panels/
+
+네이밍 패턴: `WBP_ARCHIVE_Panel_[PanelName]`
+
+1. **WBP_ARCHIVE_Panel_Inventory**
+   - 설명: 인벤토리 패널 UI
+   - 부모 클래스: UUserWidget
+   - 주요 기능: 아이템 목록 표시, 아이템 선택/사용, 필터링
+
+2. **WBP_ARCHIVE_Panel_EvidenceNotebook**
+   - 설명: 증거 노트북 UI
+   - 부모 클래스: UUserWidget
+   - 주요 기능: 수집된 증거 목록, 상세 정보 표시, 카테고리 필터
+
+3. **WBP_ARCHIVE_Panel_DeductionBoard**
+   - 설명: 추리 보드 UI
+   - 부모 클래스: UUserWidget
+   - 주요 기능: 증거 연결, 추리 진행, 결론 도출
+
+---
+
+### 3.4 Content/Archive/UI/Puzzles/
+
+네이밍 패턴: `WBP_ARCHIVE_Puzzle_[PuzzleName]`
+
+1. **WBP_ARCHIVE_Puzzle_CodeLock**
+   - 설명: 코드 입력 UI
+   - 부모 클래스: UUserWidget
+   - 주요 기능: 코드 입력 필드, 제출/리셋 버튼, 힌트 표시
+
+2. **WBP_ARCHIVE_Puzzle_WireConnect**
+   - 설명: 전선 연결 UI
+   - 부모 클래스: UUserWidget
+   - 주요 기능: 전선 드래그 앤 드롭, 연결 상태 시각화, 완료 확인
+
+3. **WBP_ARCHIVE_Puzzle_SafeDial**
+   - 설명: 금고 다이얼 UI
+   - 부모 클래스: UUserWidget
+   - 주요 기능: 다이얼 회전 인터랙션, 숫자 표시, 잠금 상태 아이콘
+
+---
+
+### 3.5 Content/Archive/Input/Actions/
+
+네이밍 패턴: `IA_ARCHIVE_[ActionName]`
+
+1. **IA_ARCHIVE_Interact**
+   - 설명: E 키 - 상호작용 액션
+   - Value Type: Digital (bool)
+   - 트리거: Pressed
+
+2. **IA_ARCHIVE_Examine**
+   - 설명: 마우스 우클릭 - 자세히 조사 액션
+   - Value Type: Digital (bool)
+   - 트리거: Pressed
+
+3. **IA_ARCHIVE_OpenInventory**
+   - 설명: I 키 - 인벤토리 열기 액션
+   - Value Type: Digital (bool)
+   - 트리거: Pressed
+
+---
+
+### 3.6 Content/Archive/Input/Contexts/
+
+네이밍 패턴: `IMC_ARCHIVE_[ContextName]`
+
+1. **IMC_ARCHIVE_Gameplay**
+   - 설명: 일반 게임플레이 Input Mapping Context (기본)
+   - 우선순위: 0
+   - 포함 액션: Move, Look, Interact, Examine, OpenInventory, OpenNotebook
+
+2. **IMC_ARCHIVE_Menu**
+   - 설명: 메뉴 네비게이션 Input Mapping Context
+   - 우선순위: 1 (Gameplay보다 높음)
+   - 포함 액션: MenuConfirm, MenuCancel, Navigate
+
+3. **IMC_ARCHIVE_Puzzle**
+   - 설명: 퍼즐 풀이 중 Input Mapping Context
+   - 우선순위: 2 (Gameplay 입력 일부 차단)
+   - 포함 액션: SubmitPuzzle, ResetPuzzle, HintRequest
+
+---
+
+### 3.7 Content/Archive/Data/Rooms/
+
+네이밍 패턴: `DA_ARCHIVE_Room_[RoomID]`
+
+1. **DA_ARCHIVE_Room_103**
+   - 설명: Room 103 데이터 정의
+   - 클래스: UARCHIVERoomDataAsset
+   - 포함 데이터: 방 이름, 설명, 퍼즐 리스트, 증거 리스트, Gameplay Tag
+
+2. **DA_ARCHIVE_Room_204_Office**
+   - 설명: Room 204 (사무실) 데이터 정의
+   - 클래스: UARCHIVERoomDataAsset
+   - 포함 데이터: 방 이름, 설명, 퍼즐 리스트, 증거 리스트, 잠금 상태
+
+3. **DA_ARCHIVE_Room_305_Laboratory**
+   - 설명: Room 305 (연구실) 데이터 정의
+   - 클래스: UARCHIVERoomDataAsset
+   - 포함 데이터: 방 이름, 설명, 퍼즐 리스트, 증거 리스트, 진입 조건
+
+---
+
+### 3.8 Content/Archive/Data/Puzzles/
+
+네이밍 패턴: `DA_ARCHIVE_Puzzle_[PuzzleName]_[RoomID]`
+
+1. **DA_ARCHIVE_Puzzle_CodeLock_103**
+   - 설명: Room 103의 코드락 퍼즐 데이터
+   - 클래스: UARCHIVEPuzzleDataAsset
+   - 포함 데이터: 정답 코드, 힌트 텍스트, 난이도, Gameplay Tag
+
+2. **DA_ARCHIVE_Puzzle_SafeDial_204**
+   - 설명: Room 204의 금고 다이얼 퍼즐 데이터
+   - 클래스: UARCHIVEPuzzleDataAsset
+   - 포함 데이터: 정답 조합, 힌트 텍스트, 실패 제한, Gameplay Tag
+
+3. **DA_ARCHIVE_Puzzle_WireConnect_305**
+   - 설명: Room 305의 전선 연결 퍼즐 데이터
+   - 클래스: UARCHIVEPuzzleDataAsset
+   - 포함 데이터: 올바른 연결 패턴, 전선 개수, 힌트, Gameplay Tag
+
+---
+
+### 3.9 Content/Archive/Data/Evidence/
+
+네이밍 패턴: `DA_ARCHIVE_Evidence_[EvidenceType]_[Name]`
+
+1. **DA_ARCHIVE_Evidence_KeyCard_Blue**
+   - 설명: 파란 키카드 증거 아이템 데이터
+   - 클래스: UARCHIVEEvidenceData
+   - 포함 데이터: 아이템 이름, 설명, 아이콘, 사용처, Gameplay Tag
+
+2. **DA_ARCHIVE_Evidence_Document_LabNotes**
+   - 설명: 연구 노트 문서 증거 데이터
+   - 클래스: UARCHIVEEvidenceData
+   - 포함 데이터: 문서 텍스트, 이미지, 관련 퍼즐, Gameplay Tag
+
+3. **DA_ARCHIVE_Evidence_Photo_CrimeScene**
+   - 설명: 범죄 현장 사진 증거 데이터
+   - 클래스: UARCHIVEEvidenceData
+   - 포함 데이터: 사진 텍스처, 설명, 조사 가능 영역, Gameplay Tag
+
+---
+
+### 3.10 Content/Archive/Maps/Rooms/
+
+네이밍 패턴: `L_ARCHIVE_Room_[RoomID]`
+
+1. **L_ARCHIVE_Room_103**
+   - 설명: Room 103 - 복도 레벨
+   - 타입: 게임플레이 맵
+   - 포함: 기본 지오메트리, 라이팅, 퍼즐/증거 배치, 트리거
+
+2. **L_ARCHIVE_Room_204_Office**
+   - 설명: Room 204 - 사무실 레벨
+   - 타입: 게임플레이 맵
+   - 포함: 사무실 인테리어, 퍼즐 액터, 증거 오브젝트, 상호작용 가능 요소
+
+3. **L_ARCHIVE_Room_305_Laboratory**
+   - 설명: Room 305 - 연구실 레벨
+   - 타입: 게임플레이 맵
+   - 포함: 연구실 장비, 퍼즐 시스템, 위험 요소, 스토리 트리거
+
+---
+
+### 3.11 Source/Archive/Public/Subsystems/
+
+네이밍 패턴: `UARCHIVE[Name]Subsystem` (파일명: ARCHIVE[Name]Subsystem.h)
+
+1. **UARCHIVEEvidenceSubsystem.h**
+   - 설명: 증거 수집 시스템 (UGameInstanceSubsystem)
+   - 주요 기능: 증거 수집, 노트북 관리, 증거 상태 추적, Gameplay Tag 관리
+   - 의존성: UARCHIVESaveGameSubsystem
+
+2. **UARCHIVEPuzzleSubsystem.h**
+   - 설명: 퍼즐 상태 관리 (UWorldSubsystem)
+   - 주요 기능: 퍼즐 활성화/완료 추적, 힌트 시스템, 소프트락 방지
+   - 의존성: UARCHIVEProgressionSubsystem
+
+3. **UARCHIVESaveGameSubsystem.h**
+   - 설명: 세이브 시스템 (UGameInstanceSubsystem)
+   - 주요 기능: 자동/수동 저장, 로드, 세이브 슬롯 관리, 스키마 버전 관리
+   - 의존성: UARCHIVEProgressionSubsystem, UARCHIVEEvidenceSubsystem
+
+---
+
+### 3.12 Source/Archive/Public/Components/
+
+네이밍 패턴: `UARCHIVE[Name]Component` (파일명: ARCHIVE[Name]Component.h)
+
+1. **UARCHIVEInventoryComponent.h**
+   - 설명: 인벤토리 관리 컴포넌트
+   - 주요 기능: 아이템 추가/제거, 용량 관리, 아이템 사용
+   - 부착 대상: AARCHIVECharacter 또는 AARCHIVEPlayerController
+
+2. **UARCHIVEInteractionComponent.h**
+   - 설명: 상호작용 로직 컴포넌트
+   - 주요 기능: 상호작용 가능 오브젝트 탐지 (Trace), 상호작용 실행, 포커스 관리
+   - 부착 대상: AARCHIVEPlayerController
+
+3. **UARCHIVEDocumentReaderComponent.h**
+   - 설명: 문서 읽기 컴포넌트
+   - 주요 기능: 문서 UI 표시, 텍스트 렌더링, 페이지 넘기기
+   - 부착 대상: AARCHIVECharacter 또는 Widget
+
+---
+
+## 4. 확정된 디렉토리 구조 결정
+
+### 확정 지점 1: Art/Audio 리소스의 ARCHIVE prefix 적용 범위
+
+> **확정 결정**: 선택지 A - **모든 리소스에 ARCHIVE prefix 적용**
+
+**네이밍 규칙**:
+- Master Material: `M_ARCHIVE_[Category]_[Name]`
+- Material Instance: `MI_ARCHIVE_[Category]_[Name]_[Variant]`
+- Texture: `T_ARCHIVE_[Category]_[Name]_[Suffix]` (Suffix: D/N/R/M 등)
+- Sound Cue: `SC_ARCHIVE_[Type]_[Name]`
+- Sound Wave: `SW_ARCHIVE_[Type]_[Name]`
+- Animation Sequence: `AS_ARCHIVE_[Category]_[Name]`
+- Animation Blueprint: `ABP_ARCHIVE_[Category]_[Name]`
+
+**예시**:
+- `M_ARCHIVE_Wall_Concrete`, `MI_ARCHIVE_Wall_Concrete_Dirty`
+- `T_ARCHIVE_UI_Icon_Inventory`, `T_ARCHIVE_Wall_Concrete_D`
+- `SC_ARCHIVE_SFX_DoorOpen`, `SW_ARCHIVE_Music_MainTheme`
+- `AS_ARCHIVE_Player_Interact`, `ABP_ARCHIVE_Character_Main`
+
+**적용 근거**: 프로젝트 에셋 명확한 구분, Content Browser 검색 용이성, 네이밍 일관성 최대화
+
+---
+
+### 확정 지점 2: Sublevel 조직 방식
+
+> **확정 결정**: 선택지 A - **Room별 하위 폴더 구조**
+
+**폴더 구조**:
+```
+Content/Archive/Maps/Sublevels/
+├── Room103/
+│   ├── L_ARCHIVE_Sublevel_Room103_Lighting
+│   ├── L_ARCHIVE_Sublevel_Room103_Audio
+│   └── L_ARCHIVE_Sublevel_Room103_Geometry
+├── Room204/
+│   ├── L_ARCHIVE_Sublevel_Room204_Lighting
+│   ├── L_ARCHIVE_Sublevel_Room204_Audio
+│   └── L_ARCHIVE_Sublevel_Room204_Props
+├── Room305/
+│   ├── L_ARCHIVE_Sublevel_Room305_Lighting
+│   ├── L_ARCHIVE_Sublevel_Room305_Audio
+│   └── L_ARCHIVE_Sublevel_Room305_Geometry
+└── Shared/
+    ├── L_ARCHIVE_Sublevel_Shared_GlobalAudio
+    └── L_ARCHIVE_Sublevel_Shared_PostProcess
+```
+
+**네이밍 규칙**:
+- Room 전용: `L_ARCHIVE_Sublevel_[RoomID]_[Type]`
+- 공유 Sublevel: `L_ARCHIVE_Sublevel_Shared_[Type]`
+
+**적용 근거**: Room 단위 응집도 향상, 팀 분담 용이, 로드/언로드 관리 간소화
+
+---
+
+### 확정 지점 3: Materials/Textures 하위 구조
+
+> **확정 결정**: 선택지 A - **기능별 분류 (UI/Environment/Props/Characters)**
+
+**폴더 구조**:
+```
+Content/Archive/Materials/
+├── UI/                             # UI 전용 머티리얼
+│   ├── M_ARCHIVE_UI_BasePanel
+│   └── MI_ARCHIVE_UI_ButtonHighlight
+├── Environment/                    # 환경 (벽, 바닥, 천장)
+│   ├── M_ARCHIVE_Environment_Wall_Concrete
+│   └── MI_ARCHIVE_Environment_Wall_Concrete_Dirty
+├── Props/                          # 소품 (가구, 오브젝트)
+│   ├── M_ARCHIVE_Props_Metal_Rusty
+│   └── MI_ARCHIVE_Props_Drawer_Worn
+└── Characters/                     # 캐릭터 전용
+    └── M_ARCHIVE_Character_Skin
+
+Content/Archive/Textures/
+├── UI/
+│   ├── T_ARCHIVE_UI_Icon_Inventory
+│   └── T_ARCHIVE_UI_Icon_Evidence
+├── Environment/
+│   ├── T_ARCHIVE_Environment_Wall_Concrete_D
+│   ├── T_ARCHIVE_Environment_Wall_Concrete_N
+│   └── T_ARCHIVE_Environment_Wall_Concrete_R
+├── Props/
+│   ├── T_ARCHIVE_Props_Drawer_D
+│   └── T_ARCHIVE_Props_Drawer_N
+└── Characters/
+    └── T_ARCHIVE_Character_Skin_D
+```
+
+**네이밍 규칙**:
+- Master Material: `M_ARCHIVE_[Category]_[Name]`
+- Material Instance: `MI_ARCHIVE_[Category]_[Name]_[Variant]`
+- Texture: `T_ARCHIVE_[Category]_[Name]_[Suffix]` (D: Diffuse, N: Normal, R: Roughness, M: Metallic)
+
+**적용 근거**: 리소스 재사용성 최대화, 아트 팀 기능별 작업 효율, UE5 표준 구조 유사, 일관된 시각적 품질 유지
+
+---
+
+## 5. 추가 고려사항
+
+### 5.1 Gameplay Tag 정의 위치
+
+**위치**: `Config/DefaultGameplayTags.ini`
+
+**예시 (DefaultGameplayTags.ini)**:
+```ini
+[/Script/GameplayTags.GameplayTagsList]
+GameplayTagList=(Tag="archive.state.gameplay.active",DevComment="게임 진행 중")
+GameplayTagList=(Tag="archive.state.gameplay.paused",DevComment="일시정지")
+GameplayTagList=(Tag="archive.room.103.discovered",DevComment="Room 103 발견")
+GameplayTagList=(Tag="archive.puzzle.codelock_103.solved",DevComment="Room 103 코드락 풀림")
+GameplayTagList=(Tag="archive.evidence.keycard_blue.collected",DevComment="파란 키카드 획득")
+```
+
+**관리 방침**:
+- Config 파일에서 Tag 정의
+- C++/Blueprint에서는 FGameplayTag::RequestGameplayTag()로 참조
+- 계층 깊이 제한 준수 (권장 3-4 depth, 최대 5 depth)
+
+---
+
+### 5.2 Enhanced Input 매핑 위치
+
+**위치**: `Config/DefaultInput.ini` (프로젝트 설정)
+
+**예시 (DefaultInput.ini)**:
+```ini
+[/Script/Engine.InputSettings]
+DefaultPlayerInputClass=/Script/EnhancedInput.EnhancedPlayerInput
+DefaultInputComponentClass=/Script/EnhancedInput.EnhancedInputComponent
+
+[/Script/EnhancedInput.EnhancedInputDeveloperSettings]
+bEnableEnhancedInput=True
+```
+
+**에셋 위치**:
+- Input Actions: `Content/Archive/Input/Actions/`
+- Input Mapping Contexts: `Content/Archive/Input/Contexts/`
+
+---
+
+### 5.3 Subsystem 명명 규칙 강조 (C++ vs Blueprint)
+
+**C++ (필수 Subsystem 명명)**:
+- ✅ `UARCHIVEEvidenceSubsystem`
+- ✅ `UARCHIVEPuzzleSubsystem`
+- ❌ `UARCHIVEEvidenceManager` (금지)
+- ❌ `UARCHIVEPuzzleManager` (금지)
+
+**Blueprint (Manager/System 허용)**:
+- ✅ `BP_ARCHIVE_System_HintManager`
+- ✅ `BP_ARCHIVE_System_AudioManager`
+- (C++ Subsystem을 래핑하거나 BP 전용 로직)
+
+---
+
+## 6. 검증 체크리스트
+
+설계 문서 완성 후 다음 항목을 확인하세요:
+
+### 6.1 구조 무결성
+- [x] Content/Archive/ 하위 9개 폴더 (Animations, Audio, Blueprints, Data, Input, Maps, Materials, Textures, UI) 포함
+- [x] Source/Archive/ 하위 Public/Private 분리 및 7개 도메인 폴더 포함
+- [x] Config/ 폴더 존재 확인
+
+### 6.2 네이밍 규칙 준수
+- [ ] 모든 Blueprint 예시가 `BP_ARCHIVE_[Type]_[Name]` 패턴 준수
+- [ ] 모든 Widget 예시가 `WBP_ARCHIVE_[Type]_[Name]` 패턴 준수
+- [ ] 모든 Input Action/Context가 `IA_ARCHIVE_*`, `IMC_ARCHIVE_*` 준수
+- [ ] 모든 Data Asset/Table이 `DA_ARCHIVE_*`, `DT_ARCHIVE_*` 준수
+- [ ] 모든 Map/Level이 `L_ARCHIVE_[Type]_[Name]` 준수
+- [ ] 모든 C++ 클래스가 `UARCHIVE*`, `AARCHIVE*`, `FARCHIVE*`, `IARCHIVE*` 준수
+- [ ] C++ Subsystem이 `*Subsystem` 명명 (Manager 금지)
+
+### 6.3 문서 출처 준수
+- [ ] project.naming.instructions.mdc에 없는 새로운 규칙 미추가
+- [ ] 모든 예시가 문서 2-10절의 예시와 일치하거나 유사
+- [ ] 확정된 3개 지점(Art/Audio prefix, Sublevel 조직, Materials/Textures 구조)에 대해 일관된 적용
+
+### 6.4 1차 산출물 요구사항
+- [ ] Content 폴더 상세 구조 제시 (하위 3-4 depth까지)
+- [ ] Source 폴더 최소 골격 유지 (Public/Private + 도메인 폴더만)
+- [ ] Config 폴더 표준 파일 목록 제시
+
+### 6.5 예시 품질
+- [ ] 주요 폴더별 대표 예시 3개 이상 제시
+- [ ] 각 예시에 설명, 부모 클래스, 주요 기능 포함
+- [ ] 네이밍 패턴 명확히 제시
+
+---
+
+## 7. 향후 확장 가이드 (2차 산출물 힌트)
+
+본 문서는 1차 산출물로 Content 중심 설계를 제시했습니다. 향후 2차 확장 시 다음 영역을 추가할 수 있습니다:
+
+### 7.1 Source 폴더 상세 구조
+- Public/Private 각 도메인 폴더 내 세부 파일 구조
+- 헤더 파일과 구현 파일 간 의존성 관리
+- 인터페이스(I*) 및 구조체(F*) 조직
+
+### 7.2 Materials/Textures 세부 구조
+- ✅ 기능별 분류 확정 (UI/, Environment/, Props/, Characters/)
+- Master Material 계층 구조 확장
+- Texture Suffix 규칙 상세화 (_D, _N, _R, _M, _AO, _H 등)
+
+### 7.3 Audio/Animations 세부 구조
+- Audio: SFX/, Music/, Voice/ 등 타입별 분류
+- Animations: Locomotion/, Interact/, Cinematic/ 등 용도별 분류
+
+### 7.4 플러그인 및 외부 에셋 통합
+- Plugins/ 폴더 구조 및 프로젝트 플러그인 명명 규칙
+- Marketplace 에셋 통합 시 리네이밍/폴더 이동 전략
+
+---
+
+## 부록: ASCII 트리 전체 예시 (샘플)
+
+```
+D:/ARCHIVE/
+│
+├── Content/
+│   └── Archive/
+│       ├── Animations/
+│       │   └── AS_ARCHIVE_Player_Interact
+│       │
+│       ├── Audio/
+│       │   ├── Music/
+│       │   │   └── SW_ARCHIVE_Music_MainTheme
+│       │   ├── SFX/
+│       │   │   └── SC_ARCHIVE_SFX_DoorOpen
+│       │   └── Voice/
+│       │
+│       ├── Blueprints/
+│       │   ├── Actors/
+│       │   ├── Characters/
+│       │   ├── Components/
+│       │   ├── Core/
+│       │   │   ├── BP_ARCHIVE_GameMode_Main
+│       │   │   ├── BP_ARCHIVE_PlayerController_Main
+│       │   │   └── BP_ARCHIVE_GameInstance
+│       │   ├── Interactables/
+│       │   │   ├── BP_ARCHIVE_Interactable_Document
+│       │   │   ├── BP_ARCHIVE_Interactable_Photo
+│       │   │   └── BP_ARCHIVE_Interactable_Terminal
+│       │   ├── Puzzles/
+│       │   │   ├── BP_ARCHIVE_Puzzle_CodeLock
+│       │   │   ├── BP_ARCHIVE_Puzzle_WireConnect
+│       │   │   └── BP_ARCHIVE_Puzzle_SafeDial
+│       │   ├── Rooms/
+│       │   └── Systems/
+│       │
+│       ├── Data/
+│       │   ├── Chapters/
+│       │   ├── Evidence/
+│       │   ├── Puzzles/
+│       │   │   ├── DA_ARCHIVE_Puzzle_CodeLock_103
+│       │   │   └── DA_ARCHIVE_Puzzle_SafeDial_204
+│       │   ├── Rooms/
+│       │   │   ├── DA_ARCHIVE_Room_103
+│       │   │   ├── DA_ARCHIVE_Room_204_Office
+│       │   │   └── DA_ARCHIVE_Room_305_Laboratory
+│       │   └── Tables/
+│       │
+│       ├── Input/
+│       │   ├── Actions/
+│       │   │   ├── IA_ARCHIVE_Interact
+│       │   │   ├── IA_ARCHIVE_Examine
+│       │   │   └── IA_ARCHIVE_OpenInventory
+│       │   └── Contexts/
+│       │       ├── IMC_ARCHIVE_Gameplay
+│       │       ├── IMC_ARCHIVE_Menu
+│       │       └── IMC_ARCHIVE_Puzzle
+│       │
+│       ├── Maps/
+│       │   ├── Menus/
+│       │   │   └── L_ARCHIVE_Menu_Main
+│       │   ├── Persistent/
+│       │   ├── Rooms/
+│       │   │   ├── L_ARCHIVE_Room_103
+│       │   │   ├── L_ARCHIVE_Room_204_Office
+│       │   │   └── L_ARCHIVE_Room_305_Laboratory
+│       │   └── Sublevels/
+│       │       ├── Room103/
+│       │       │   ├── L_ARCHIVE_Sublevel_Room103_Lighting
+│       │       │   └── L_ARCHIVE_Sublevel_Room103_Audio
+│       │       ├── Room204/
+│       │       ├── Room305/
+│       │       └── Shared/
+│       │           └── L_ARCHIVE_Sublevel_Shared_PostProcess
+│       │
+│       ├── Materials/
+│       │   ├── Characters/
+│       │   ├── Environment/
+│       │   │   └── M_ARCHIVE_Environment_Wall_Concrete
+│       │   ├── Props/
+│       │   │   └── M_ARCHIVE_Props_Metal_Generic
+│       │   └── UI/
+│       │       └── M_ARCHIVE_UI_BasePanel
+│       │
+│       ├── Textures/
+│       │   ├── Characters/
+│       │   ├── Environment/
+│       │   │   └── T_ARCHIVE_Environment_Wall_Concrete_D
+│       │   ├── Props/
+│       │   │   └── T_ARCHIVE_Props_Metal_Generic_D
+│       │   └── UI/
+│       │       └── T_ARCHIVE_UI_Icon_Inventory
+│       │
+│       └── UI/
+│           ├── HUD/
+│           │   ├── WBP_ARCHIVE_HUD_Main
+│           │   └── WBP_ARCHIVE_HUD_Interaction
+│           ├── Menus/
+│           │   ├── WBP_ARCHIVE_Menu_Main
+│           │   └── WBP_ARCHIVE_Menu_Pause
+│           ├── Overlays/
+│           ├── Panels/
+│           │   ├── WBP_ARCHIVE_Panel_Inventory
+│           │   ├── WBP_ARCHIVE_Panel_EvidenceNotebook
+│           │   └── WBP_ARCHIVE_Panel_Map
+│           ├── Puzzles/
+│           └── Widgets/
+│
+├── Source/
+│   └── Archive/
+│       ├── Public/
+│       │   ├── Components/
+│       │   │   ├── ARCHIVEInventoryComponent.h
+│       │   │   └── ARCHIVEInteractionComponent.h
+│       │   ├── Core/
+│       │   ├── Data/
+│       │   ├── Interactables/
+│       │   ├── Puzzles/
+│       │   ├── SaveGame/
+│       │   └── Subsystems/
+│       │       ├── ARCHIVEEvidenceSubsystem.h
+│       │       ├── ARCHIVEPuzzleSubsystem.h
+│       │       └── ARCHIVESaveGameSubsystem.h
+│       │
+│       └── Private/
+│           ├── Components/
+│           ├── Core/
+│           ├── Data/
+│           ├── Interactables/
+│           ├── Puzzles/
+│           ├── SaveGame/
+│           └── Subsystems/
+│               ├── ARCHIVEEvidenceSubsystem.cpp
+│               ├── ARCHIVEPuzzleSubsystem.cpp
+│               └── ARCHIVESaveGameSubsystem.cpp
+│
+├── Config/
+│   ├── DefaultEngine.ini
+│   ├── DefaultGame.ini
+│   ├── DefaultInput.ini
+│   ├── DefaultGameplayTags.ini
+│   └── DefaultEditor.ini
+│
+└── Plugins/
+```
+
+---
+
+**문서 버전**: 1.2 (실제 생성 구조 반영)  
+**작성 기준**: `project.naming.instructions.mdc` (2026-01-15)  
+**적용 상태**: 
+- ✅ Art/Audio 리소스 ARCHIVE prefix 전면 적용
+- ✅ Sublevel Room별 하위 폴더 조직 (Room103, Room204, Room305, Shared)
+- ✅ Materials/Textures 기능별 분류 (UI/Environment/Props/Characters)
+- ✅ Audio 하위 구조 (Music, SFX, Voice)
+- ✅ 모든 Content/Archive 9개 폴더 생성 완료
+- ✅ 모든 Source/Archive Public/Private 7개 도메인 폴더 생성 완료
+**현재 상태**: 디렉토리 구조 생성 완료, 에셋 작업 준비됨

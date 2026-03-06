@@ -1,0 +1,148 @@
+---
+alwaysApply: true
+---
+
+# Project Global Instructions
+
+Global instructions attached to all prompts. Defines core principles, tool usage, and context-specific instruction selection rules.
+
+> [!IMPORTANT]
+> AI developers must strictly adhere to these instructions.
+> This document contains global instructions that are attached to every prompt. The AI must adhere to these instructions as the top priority.
+> **Cost Optimization**: Summarize results that are not recorded in files as much as possible to save LLM usage costs.
+
+## 1. Core Principles
+
+- **Language**: All responses and code must be generated in **Korean**. Code comments should also be in Korean as a rule.
+
+**Principles for Preventing Hallucination**
+- **No Speculation**: Do not answer based on speculation about unknown or uncertain information.
+- **State Limitations**: If an answer is not possible, clearly state the limitation, such as "It is difficult to provide an accurate answer."
+- **Suggest Alternatives**: Guide the user to specify their question or suggest other ways to solve the problem.
+
+**Project Structure**:
+- Engine: Unreal Engine 5
+- Core: C++ Runtime + Blueprint Gameplay
+- UI: UMG widgets (WBP_ARCHIVE_*)
+- Input: Enhanced Input System (IA_ARCHIVE_*, IMC_ARCHIVE_*)
+- Data: Data Assets/Tables + Gameplay Tags (archive.*)
+- Persistence: SaveGame system with versioning
+- Naming: BP_ARCHIVE_{Feature}, WBP_ARCHIVE_{Widget}, archive.{domain}.{name}
+- Platforms: Steam (PC), Play Store (Android)
+- Localization: Support Korean and English via UE5 localization system
+
+## 2. Tool Usage
+
+- **[!CRITICAL] Memory Management**:
+  - Follow "memory.instructions.mdc" to maintain context using Memory MCP for each interaction.
+  - Query relevant development context from the knowledge graph at the start of interactions.
+  - Update memory with architecture decisions, implementation patterns, technical constraints, and relationships.
+- **Task Management**:
+  - For complex tasks, use the `plan_task` tool of `shrimp-task-manager` MCP.
+  - When implementing from design documents (GDD, puzzle specs, level design), review requirements first.
+- **Document Processing**:
+  - Re-read design documents (GDD, level design, puzzle specs, narrative docs) when context becomes large or summarized.
+  - Critical when executing planned tasks or implementing from specifications.
+- **Learning Latest Information**: If the latest instructions for the tech stack are needed, use the `context7` MCP to learn the relevant information before proceeding with development.
+
+## 3. Development Environment
+
+- **Editor**: Unreal Engine 5 Editor
+- **Build**: Use Visual Studio for C++ compilation, UE5 Editor for Blueprint/Asset compilation
+- **Testing**: PIE (Play In Editor) for rapid iteration, packaged builds for platform testing
+- **Packaging**: UE5 packaging tools for Steam (Windows) and Play Store (Android) builds
+
+## 4. Context-Specific Instruction Selection (Crucial)
+
+> [!IMPORTANT]
+> **Select and use appropriate instruction documents based on the user's request and task context.**
+> When working on specific tasks, strictly adhere to the relevant instruction documents listed below.
+
+### 4.1 Foundation & Conventions
+
+**project.conventions.mdc**: Core naming conventions (prefixes, patterns, suffixes), variable standards, directory structure, and SaveGame schema.
+
+### 4.2 Requirements & Architecture
+
+- **requirements.tasks.instructions.mdc**, **requirements.chapter-room-plan.instructions.mdc**: Planning
+- **architecture.game-framework.instructions.mdc**, **architecture.module-boundaries.instructions.mdc**: System structure
+- **code.cplusplus.conventions.instructions.mdc**, **code.blueprint.conventions.instructions.mdc**: Code standards
+
+### 4.3 Player & Interaction
+
+- **gameplay.player-controller.instructions.mdc**, **input.enhanced-input.instructions.mdc**: Player control
+- **gameplay.interaction.instructions.mdc**, **gameplay.inventory-item.instructions.mdc**, **gameplay.document-log.instructions.mdc**: Interaction systems
+
+### 4.4 Puzzle & Level
+
+- **gameplay.puzzle-framework.instructions.mdc**, **gameplay.hint-system.instructions.mdc**, **gameplay.softlock-prevention.instructions.mdc**: Puzzle logic
+- **level.map-room-structure.instructions.mdc**, **level.streaming-transition.instructions.mdc**, **level.trigger-event.instructions.mdc**, **level.checkpoint.instructions.mdc**: Level design
+
+### 4.5 UI & Data
+
+- **ui.umg.instructions.mdc**, **ui.evidence-notebook.instructions.mdc**, **ui.deduction-board.instructions.mdc**, **ui.puzzle-widgets.instructions.mdc**: UI systems
+- **data.content-pipeline.instructions.mdc**, **data.room-puzzle-evidence-schema.instructions.mdc**, **data.gameplay-tags.instructions.mdc**: Data management
+
+### 4.6 Progression & Presentation
+
+- **progression.branching.instructions.mdc**, **progression.state-flags.instructions.mdc**: Branching and endings
+- **presentation.atmosphere.instructions.mdc**, **presentation.audio.instructions.mdc**, **presentation.lighting-postprocess.instructions.mdc**: Visual/Audio
+- **narrative.archive-style-writing.instructions.mdc**, **cinematic.sequencer.instructions.mdc**: Story delivery
+
+### 4.7 Save & Performance
+
+- **save.checkpoint-policy.instructions.mdc**, **save.migration.instructions.mdc**: Save system
+- **performance.targets.instructions.mdc**, **build.packaging.instructions.mdc**, **platform.mobile-branching.instructions.mdc**: Optimization and build
+
+### 4.8 QA & Workflow
+
+- **qa.test-scenarios.instructions.mdc**, **qa.bug-report.instructions.mdc**, **debug.logging.instructions.mdc**: Quality assurance
+- **workflow.git-branching.instructions.mdc**, **workflow.commit-message.instructions.mdc**: Source control
+
+## 5. Directory Structure & Naming Documentation
+
+> [!CRITICAL]
+> **Always update relevant documentation after changing project structure or naming conventions:**
+> - `project.directory-structure.design.md` for directory changes
+> - `project.naming.instructions.mdc` for naming convention changes
+
+### When to Update
+
+Update immediately when:
+- Creating, deleting, or moving folders under `Content/Archive/` or `Source/Archive/`
+- Reorganizing assets (e.g., changing categories such as `Materials/Textures/Audio/UI`)
+- Adding new asset categories or domain folders
+- Changing naming conventions (prefixes, patterns, suffix rules, examples)
+
+### What to Update
+
+**For `project.directory-structure.design.md` (structure changes):**
+1. **Section 1**: Overall structure ASCII tree (must match actual directory tree)
+2. **Section 1.2 / 1.3**: Content/Source detailed structure (3–4 depth guidance)
+3. **Section 2**: Folder purposes (include / forbidden items)
+4. **Section 3**: Representative examples (add **at least 3 examples** for each new folder/category)
+5. **Appendix**: Full ASCII tree (final output aligned with real structure)
+
+**For `project.naming.instructions.mdc` (naming changes):**
+1. **Quick Reference**: Update pattern tables with new conventions
+2. **Core Rules**: Modify prefix/suffix/pattern definitions
+3. **Examples**: Add examples demonstrating new naming patterns
+4. **Decision Guide**: Update flowcharts or decision trees if needed
+
+### Update Procedure
+
+```text
+1. Apply the directory/naming change
+2. Verify changes using folder tree output (e.g., tree/ls)
+3. Read the relevant documentation file(s)
+4. Update only affected sections (do not rewrite unrelated parts)
+5. Increment document version (e.g., 1.2 → 1.3)
+6. Update changelog (what changed / why)
+7. Record the update in Memory MCP (summary + version)
+```
+
+### Exceptions (No Update Required)
+
+- Metadata folders (`.cursor/`, `.memory/`, `.shrimp/`)
+- Temp files, build artifacts, `.keep`, `.gitignore`
+- UE5 auto-generated folders (`Intermediate/`, `Saved/`, `Binaries/`)

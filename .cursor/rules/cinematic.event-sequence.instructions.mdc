@@ -1,0 +1,919 @@
+---
+alwaysApply: false
+---
+# Cinematic Event Sequence Instructions
+
+ARCHIVE 프로젝트의 시네마틱 이벤트 시퀀스 구현 규칙. 컷신, 연출 이벤트, 플레이어 제어 차단/복원 등 모든 시퀀스 기반 이벤트를 정의합니다.
+
+> [!CRITICAL]
+> 이 지침은 **스크립티드 이벤트의 기준**입니다.
+> 플레이어 입력 제어와 카메라 제어를 안전하게 관리합니다.
+
+---
+
+## 1. 목적 (Purpose)
+
+### 1.1 왜 필요한가?
+
+- **일관성**: 모든 시퀀스 이벤트가 동일한 패턴 사용
+- **안전성**: 입력 차단/복원을 명확히 관리하여 버그 방지
+- **재사용성**: 시퀀스 트리거/완료 로직을 표준화
+- **디버깅**: 시퀀스 상태를 추적하여 문제 해결 용이
+
+### 1.2 Placeholder 기반 테스트 (중요!)
+
+**핵심 원칙**:
+```
+✅ 리소스가 없어도 시스템 테스트 가능
+✅ Proxy Actor로 동작 검증 먼저
+❌ 리소스 완성까지 시스템 개발 대기 금지
+```
+
+**Placeholder 사용 전략**:
+```
+Door Actor (문 소멸):
+  → Cube Mesh + Visibility Toggle
+  
+Eye Actor (눈동자 등장):
+  → Sphere Mesh + Material Color Change
+  
+Blackout (블랙아웃):
+  → Full Screen Widget + Opacity Animation
+  
+Audio:
+  → Engine Default Sound Cue
+```
+
+**개발 단계**:
+```
+1단계: Placeholder로 시스템 구현 및 검증
+  - Manager 로직 완성
+  - 시퀀스 타이밍 조정
+  - 입력 차단/복원 확인
+
+2단계: 리소스 교체 (시스템 변경 없음)
+  - Cube → Door Static Mesh
+  - Sphere → Eye Skeletal Mesh
+  - Default Sound → Final Audio Asset
+```
+
+---
+
+### 1.3 적용 사례
+
+- **특수 이벤트 시퀀스**: 문 소멸 → 문서 변경 → 룩업 유도 → 천장 개방 → 블랙아웃  
+  (예: Room1 검열삭제 이벤트)
+- **엔딩 시퀀스**: 결과 표시 → 페이드아웃 → 다음 Room 전환
+- **퍼즐 연출**: 문 열림 애니메이션, 보상 등장
+- **인트로/아웃트로**: 스토리 컷신
+
+---
+
+## 2. 적용 범위 (Scope)
+
+**적용 대상**:
+- Room Manager (`BP_<Project>_Room_*_Manager`)
+- Event System (`BP_<Project>_Event_*`)
+- Cinematic Actor (`BP_<Project>_Cinematic_*`)
+- Level Sequence Actor (레벨에 배치)
+
+**적용 제외**:
+- 애니메이션 BP (캐릭터 애니메이션)
+- UI 애니메이션 (Widget Animation)
+- 파티클/VFX (자동 재생)
+
+---
+
+## 3. 핵심 규칙 (Core Rules)
+
+### 3.1 구현 방식 선택 기준
+
+**Level Sequence (Sequencer) - 권장: 복잡한 연출**
+```
+장점:
+  - 타임라인 기반 시각적 편집
+  - 카메라, 액터, 오디오, VFX 동시 제어
+  - 키프레임 애니메이션
+  - 멀티 트랙 관리
+
+단점:
+  - 에셋 생성 필요
+  - 런타임 수정 어려움
+
+적용:
+  - Room1 검열삭제 (카메라 + 액터 + 타이밍)
+  - 엔딩 시퀀스 (멀티 요소 조합)
+  - 인트로 컷신
+```
+
+**Blueprint Timeline - 권장: 단순한 연출**
+```
+장점:
+  - Blueprint 내부에서 완결
+  - 런타임 파라미터 조정 가능
+  - 가벼움
+
+단점:
+  - 시각적 편집 불가
+  - 복잡한 타이밍 관리 어려움
+
+적용:
+  - 문 열림 애니메이션
+  - 페이드 인/아웃
+  - 단순 카메라 이동
+```
+
+**Manual Delay Chain - 권장: 매우 단순**
+```
+장점:
+  - 즉시 구현 가능
+  - 오버헤드 없음
+
+단점:
+  - 유지보수 어려움
+  - 타이밍 조정 불편
+
+적용:
+  - 2~3단계 이벤트 체인
+  - 임시 프로토타입
+```
+
+**프로젝트 기본**:
+- 복잡한 연출: **Level Sequence**
+- 단순 연출: **Blueprint Timeline**
+- 프로토타입: **Manual Delay**
+
+---
+
+### 3.2 Level Sequence 명명 규칙
+
+**Format**: `SEQ_<Project>_[Context]_<EventName>`
+
+**예시**:
+```
+SEQ_<Project>_<RoomID>_<EventName>       // 일반 패턴
+SEQ_<Project>_<Context>_<EventName>      // 일반 패턴
+
+구체적 예시 (Room 구현 시):
+SEQ_ARCHIVE_Room001_CensoredEvent        // Room1 검열삭제
+SEQ_ARCHIVE_Room001_NormalEnding         // Normal Ending
+SEQ_ARCHIVE_Room001_HiddenEnding         // Hidden Ending
+SEQ_ARCHIVE_Room103_DoorOpen             // Room 103 문 열림
+SEQ_ARCHIVE_Intro_Chapter01              // Chapter 1 인트로
+```
+
+---
+
+### 3.3 시퀀스 상태 관리
+
+**상태 Enum**: `EEventState` (gameplay.state-flags.instructions.mdc 참고)
+
+```cpp
+EEventState
+{
+    Pending,        // 대기 중 (트리거 전)
+    Triggered,      // 트리거됨
+    InProgress,     // 진행 중 (시퀀스 재생 중)
+    Completed,      // 완료
+    Cancelled       // 취소됨
+}
+```
+
+**Manager 변수**:
+```
+<EventName>EventState       : EEventState = Pending
+<EventName>SequenceActor    : ALevelSequenceActor (참조)
+
+구체적 예시 (Room 구현 시):
+CensoredEventState          : EEventState = Pending
+CensoredSequenceActor       : ALevelSequenceActor (참조)
+```
+
+---
+
+### 3.4 입력 제어 (Input Mode) 규칙
+
+**UE5 Input Mode**:
+```
+UIOnly:                 게임 입력 차단, UI만 가능
+GameOnly:               게임 입력만, UI 차단
+GameAndUI:              둘 다 가능 (기본)
+```
+
+**시퀀스 단계별 Input Mode**:
+```
+1. 시퀀스 시작 전: GameAndUI (정상)
+2. 시퀀스 시작 시: UIOnly (플레이어 입력 차단)
+3. 시퀀스 종료 후: GameAndUI (복원, 필수!)
+```
+
+**Blueprint 노드**:
+```
+Set Input Mode UI Only (PlayerController, FocusWidget=None)
+Set Input Mode Game And UI (PlayerController)
+```
+
+---
+
+### 3.5 카메라 제어 규칙
+
+**카메라 전환 방식**:
+```
+Option A: Sequence 내부에서 Camera Cut Track 사용 (권장)
+  - Sequencer에서 Camera Actor 추가
+  - Camera Cut Track으로 전환
+  - 시퀀스 종료 시 자동 복원
+
+Option B: Set View Target with Blend (수동)
+  - PlayerController->SetViewTargetWithBlend(CameraActor)
+  - 시퀀스 종료 시 수동 복원 필요
+```
+
+**프로젝트 기본**: Option A (자동 복원)
+
+---
+
+### 3.6 스킵/중단 정책 (확정)
+
+**기본 정책 (Horror 게임 고려)**:
+```
+✅ Horror 핵심 연출: 스킵 금지 (기본)
+  - 검열삭제 이벤트
+  - 반전 연출
+  - 첫 엔딩 시퀀스
+  
+⚙️ 반복 가능한 연출: 스킵 허용 (옵션)
+  - 일반 컷신 (2회차 이상)
+  - 문 열림 애니메이션
+  - 룸 전환 연출
+  
+❌ 절대 스킵 불가: 필수 진행
+  - 튜토리얼 시퀀스
+  - 중요 서사 전달
+```
+
+**Manager 변수**:
+```
+[Category: "Cinematic|Config"]
+bAllowSequenceSkip              : bool = false (Editable)
+bHasPlayedOnce                  : bool = false (Runtime)
+```
+
+**스킵 구현**:
+```
+Function: TrySkipSequence()
+
+[Branch] bAllowSequenceSkip?
+  No → [Print String] "Sequence cannot be skipped" → Return
+  Yes ↓
+
+[Branch] IsSequencePlaying?
+  No → Return
+  Yes ↓
+
+[Get Sequence Player] SequenceActor → SequencePlayer
+[Jump to End] SequencePlayer
+[Print String] "[Sequence] Skipped by player"
+```
+
+**입력 바인딩** (선택적):
+```
+[Input Action] Skip (ESC 또는 Space)
+  ↓
+[Function Call] Manager->TrySkipSequence()
+```
+
+---
+
+## 4. Actor 참조 확보 규칙 (필수 표준)
+
+### 4.1 CollectReferences에서 필수 검증
+
+**함수명**: `InitializeCinematicSystem()` 또는 `CollectCinematicReferences()`
+
+Note: 명명 규칙 통일
+- `Initialize[System]()`: 시스템 전체 초기화 (추천)
+- `Collect[System]References()`: 참조 수집만 (명시적)
+
+**구현**:
+```
+Function: CollectCinematicReferences()
+Called: BeginPlay (InitializeRoom 내부)
+
+// 1. Level Sequence Actor 참조 (Tag 기반)
+[Get All Actors of Class] ALevelSequenceActor
+[For Each Loop] Array
+  [Actor Has Tag] "CensoredSequence"?
+    Yes ↓
+      [Set] CensoredSequenceActor = LoopBody
+
+// 2. 시퀀스에 필요한 Actor 참조 (Tag 기반)
+[Get All Actors of Class] AActor
+[For Each Loop] Array
+  [Switch on Tag]
+    "Door" → [Set] DoorActorRef
+    "Ceiling" → [Set] CeilingActorRef
+    "Eye" → [Set] EyeActorRef
+
+// 3. 필수 검증 (Fail Fast)
+[Branch] IsValid(CensoredSequenceActor)?
+  No ↓
+    [Print String] "ERROR: CensoredSequenceActor not found!" (색상: Red)
+    [Set] bCinematicSystemEnabled = false
+    [Return]
+
+[Branch] IsValid(DoorActorRef)?
+  No ↓
+    [Print String] "ERROR: DoorActorRef not found!" (색상: Red)
+    [Set] bCinematicSystemEnabled = false
+    [Return]
+
+// 4. 성공 로그
+[Print String] "[Cinematic] All references collected successfully"
+[Set] bCinematicSystemEnabled = true
+```
+
+**Fail Fast 원칙**:
+```
+✅ 참조가 없으면 시퀀스 트리거 금지
+✅ BeginPlay에서 에러 로그 즉시 출력
+✅ bCinematicSystemEnabled 플래그로 시스템 비활성화
+❌ 참조 없이 시퀀스 재생 시도 금지
+```
+
+---
+
+### 4.2 시퀀스 트리거 전 참조 검증 (필수)
+
+**함수명**: `PlayCinematicSequence(SequenceActor: ALevelSequenceActor)`
+
+**구현**:
+```
+Function: PlayCinematicSequence(SequenceActor: ALevelSequenceActor)
+
+// 1. 시스템 활성화 체크
+[Branch] bCinematicSystemEnabled?
+  No ↓
+    [Print String] "ERROR: Cinematic system disabled (missing references)"
+    [Return]
+
+// 2. Sequence Actor 유효성 체크
+[Branch] IsValid(SequenceActor)?
+  No ↓
+    [Print String] "ERROR: SequenceActor is null"
+    [Return]
+  Yes ↓
+
+// 3. 중복 재생 방지
+[Branch] CensoredEventState == InProgress?
+  Yes ↓
+    [Print String] "Sequence already playing"
+    [Return]
+
+// 4. 필수 Actor 참조 재확인
+[Branch] IsValid(DoorActorRef) && IsValid(CeilingActorRef)?
+  No ↓
+    [Print String] "ERROR: Required actors missing"
+    [Return]
+
+// 5. 정상 재생 시작
+[Set] CensoredEventState = InProgress
+[Print String] "[Sequence] Starting Cinematic Sequence"
+  ↓
+[Get Player Controller]
+[Set Input Mode UI Only] (PlayerController)
+  ↓
+[Get Sequence Player] SequenceActor → SequencePlayer
+[Bind Event to On Finished] SequencePlayer → OnSequenceFinished
+  ↓
+[Play] SequencePlayer
+```
+
+---
+
+### 4.3 Actor Tag 설정 표준
+
+**Level에서 Actor 배치 시**:
+```
+BP_<Project>_Room_001_Door
+  Tags:
+    - "Door"
+    - "CinematicActor"
+
+BP_<Project>_Room_001_Ceiling
+  Tags:
+    - "Ceiling"
+    - "CinematicActor"
+
+BP_<Project>_Actor_Eye
+  Tags:
+    - "Eye"
+    - "CinematicActor"
+
+SequenceActor (SEQ_<Project>_Room001_CensoredEvent)
+  Tags:
+    - "CensoredSequence"
+```
+
+**Tag 명명 규칙**:
+```
+- 단일 목적 Tag: "Door", "Ceiling", "Eye"
+- 그룹 Tag: "CinematicActor" (일괄 검색용)
+- 시퀀스 구분 Tag: "CensoredSequence", "NormalEnding"
+```
+
+---
+
+## 5. Level Sequence 구현 패턴
+
+### 5.1 시퀀스 트리거 함수 (위 4.2절 참고)
+
+### 5.2 시퀀스 완료 콜백
+
+**함수명**: `OnSequenceFinished()`
+
+**Blueprint 노드 흐름**:
+```
+Function: OnSequenceFinished()
+
+[Print String] "[Sequence] Cinematic Sequence Finished"
+  ↓
+[Set] CensoredEventState = Completed
+  ↓
+[Get Player Controller]
+  ↓
+[Set Input Mode Game And UI] (PlayerController) (필수!)
+[Set Show Mouse Cursor] true (if needed)
+  ↓
+[Call] OnCensoredEventCompleted (Event Dispatcher)
+  ↓
+[Function Call] HandlePostSequenceLogic()
+    예: Room 상태 변경, UI 표시, 다음 단계 진행
+```
+
+---
+
+### 5.3 시퀀스 중단 (Optional)
+
+**함수명**: `CancelCinematicSequence()`
+
+**Blueprint 노드 흐름**:
+```
+Function: CancelCinematicSequence()
+
+[Branch] CensoredEventState != InProgress?
+  Yes → Return (진행 중이 아님)
+  No ↓
+
+[Print String] "[Sequence] Cancelling Cinematic Sequence"
+  ↓
+[Get Sequence Player] SequenceActor → SequencePlayer
+[Stop] SequencePlayer
+  ↓
+[Set] CensoredEventState = Cancelled
+  ↓
+[Get Player Controller]
+[Set Input Mode Game And UI] (PlayerController) (필수!)
+  ↓
+[Print String] "[Sequence] Cancelled, Input Restored"
+```
+
+---
+
+## 6. Blueprint Timeline 구현 패턴
+
+### 6.1 Timeline 명명 규칙
+
+**Format**: `TL_[EventName]`
+
+**예시**:
+```
+TL_FadeOut          // 페이드 아웃
+TL_FadeIn           // 페이드 인
+TL_DoorOpen         // 문 열림
+TL_CameraShake      // 카메라 흔들림
+```
+
+---
+
+### 6.2 Fade Out/In 구현 (예시)
+
+**Timeline 설정**:
+```
+TL_FadeOut
+  Length: 2.0초
+  Loop: No
+  Curve: FadeAlpha (Float Track)
+    0.0초 → 0.0 (투명)
+    2.0초 → 1.0 (완전 검정)
+```
+
+**Blueprint 노드 흐름**:
+```
+Function: StartFadeOut()
+
+[Timeline Play] TL_FadeOut
+  Update ↓
+    [Get] FadeAlpha (Timeline Output)
+    [Set] FadeWidget->SetOpacity(FadeAlpha)
+  Finished ↓
+    [Print String] "[Timeline] Fade Out Completed"
+    [Call] OnFadeOutCompleted (Event Dispatcher)
+```
+
+---
+
+## 7. 금지 패턴 (Anti-Patterns)
+
+### ❌ 잘못된 입력 제어
+
+**문제점 1: 입력 복원 누락**
+```
+❌ Bad:
+  시퀀스 시작: Set Input Mode UI Only
+  시퀀스 종료: (복원 없음)
+  → 플레이어가 영구히 조작 불가
+
+✅ Good:
+  시퀀스 시작: Set Input Mode UI Only
+  시퀀스 종료: Set Input Mode Game And UI (반드시!)
+```
+
+**문제점 2: 중복 입력 차단**
+```
+❌ Bad:
+  Event A: Set Input Mode UI Only
+  Event B: Set Input Mode UI Only (중첩)
+  Event A 종료: Set Input Mode Game And UI
+  → Event B가 진행 중인데 입력 복원됨
+
+✅ Good:
+  Stack 카운터 사용:
+    입력 차단: InputBlockCount++
+    입력 복원: InputBlockCount--, if (== 0) Set Game And UI
+```
+
+---
+
+### ❌ 잘못된 시퀀스 관리
+
+**문제점 3: 참조 확보 없이 재생**
+```
+❌ Bad:
+  Function: TriggerCensoredEvent()
+    [Get Actor of Class] ALevelSequenceActor (매번 검색)
+    [Play] Return Value
+  → 여러 시퀀스 있으면 잘못된 것 재생
+
+✅ Good:
+  BeginPlay:
+    [Function Call] CollectCinematicReferences()
+    [Branch] Not Found → 에러 로그, 시스템 비활성화
+  
+  TriggerCensoredEvent:
+    [Branch] bCinematicSystemEnabled? No → Return
+    [Play] CensoredSequenceActor
+```
+
+**문제점 4: 완료 이벤트 바인딩 누락**
+```
+❌ Bad:
+  [Play] SequencePlayer
+  (OnFinished 바인딩 없음)
+  → 시퀀스 종료 후 입력 복원 안 됨
+
+✅ Good:
+  [Bind Event to On Finished] → OnSequenceFinished
+```
+
+---
+
+### ❌ 잘못된 참조 관리
+
+**문제점 5: Fail Fast 미적용**
+```
+❌ Bad:
+  BeginPlay:
+    [Get Actor of Class with Tag] "CensoredSequence"
+    [Set] CensoredSequenceActor = Return Value
+    (유효성 검사 없음)
+  
+  나중에:
+    [Play] CensoredSequenceActor (null 참조 → 크래시)
+
+✅ Good:
+  BeginPlay:
+    [Get Actor of Class with Tag] "CensoredSequence"
+    [Branch] IsValid(Return Value)?
+      No → [Print String] "ERROR!" → bCinematicSystemEnabled = false
+      Yes → [Set] CensoredSequenceActor
+```
+
+---
+
+## 8. Room1 검열삭제 시퀀스 설계
+
+### 8.1 Placeholder 기반 설계 (개발 단계)
+
+**Placeholder Actor 목록**:
+```
+Door (문 소멸):
+  → Cube Static Mesh (임시)
+  → Visibility Track으로 Hidden
+
+Document (문서 변경):
+  → Text Render Component (임시)
+  → Text Property Track으로 변경
+
+Ceiling (천장 개방):
+  → Box Collision (임시)
+  → Transform Track으로 이동
+
+Eye (눈동자 등장):
+  → Sphere Static Mesh + Emissive Material (임시)
+  → Visibility Track으로 Visible
+
+Blackout (블랙아웃):
+  → Full Screen Image Widget (Black Texture)
+  → Opacity Track으로 0 → 1
+```
+
+**시퀀스 단계 (Placeholder 버전)**:
+```
+타임라인 (총 10초):
+
+0.0초: [Track: Door Cube]
+  - Visibility: Hidden
+  - Audio: Engine/Default Sound (임시)
+
+1.0초: [Track: Text Render]
+  - Text: "위를 올려다보지 마."
+  - Audio: Engine/Default Sound (임시)
+
+3.0초: [Track: Camera]
+  - Camera Cut to Camera_LookUp
+  - Camera Rotation: Lerp to (Pitch=-80)
+
+5.0초: [Track: Ceiling Box]
+  - Transform Z: +500 (위로 이동)
+  - Audio: Engine/Default Sound (임시)
+
+6.5초: [Track: Eye Sphere]
+  - Visibility: Visible
+  - Material Parameter: Emissive = 1.0
+  - Audio: Engine/Default Sound (임시)
+
+8.0초: [Track: Fade Widget]
+  - Opacity: 0.0 → 1.0 (2초간 페이드 아웃)
+  - Audio: Engine/Default Sound (임시)
+
+10.0초: [Sequence End]
+```
+
+---
+
+### 8.2 Manager 변수
+
+```
+[Category: "Cinematic|<EventName>"]  // 예: "Cinematic|Censored"
+<EventName>EventState              : EEventState = Pending
+<EventName>SequenceActor           : ALevelSequenceActor
+b<EventName>Triggered              : bool = false
+bCinematicSystemEnabled            : bool = false
+
+[Category: "Cinematic|References"]
+<Actor>ActorRef                    : AActor (Tag: "<ActorTag>")
+
+[Category: "Cinematic|Config"]
+bAllowSequenceSkip                 : bool = false (Editable)
+
+구체적 예시 (Room 구현 시):
+[Category: "Cinematic|Censored"]
+CensoredEventState              : EEventState = Pending
+CensoredSequenceActor           : ALevelSequenceActor
+bCensoredTriggered              : bool = false
+
+[Category: "Cinematic|References"]
+DoorActorRef                    : AActor (Tag: "Door")
+CeilingActorRef                 : AActor (Tag: "Ceiling")
+EyeActorRef                     : AActor (Tag: "Eye")
+```
+
+---
+
+### 8.3 핵심 함수
+
+**함수 1: InitializeCinematicSystem()** (위 4.1절 참고)
+
+**함수 2: Trigger<EventName>Event()**
+```
+Function: Trigger<EventName>Event()  // 예: TriggerCensoredEvent()
+
+[Branch] b<EventName>Triggered?  // 예: bCensoredTriggered
+  Yes → Return (중복 방지)
+  No ↓
+
+[Branch] bCinematicSystemEnabled?
+  No → [Print String] "ERROR: Cinematic system disabled" → Return
+  Yes ↓
+
+[Set] b<EventName>Triggered = true
+[Print String] "[Sequence] Triggering <EventName> Event"
+  ↓
+[Function Call] RemoveAllAudioLayers("<SoundName>", false)
+  (오디오 정리)
+  ↓
+[Function Call] PlayCinematicSequence(<EventName>SequenceActor)
+
+구체적 예시 (Room 구현 시):
+Function: TriggerCensoredEvent()
+  [Branch] bCensoredTriggered? → Return
+  [Set] bCensoredTriggered = true
+  [Function Call] RemoveAllAudioLayers("CatCry", false)
+  [Function Call] PlayCinematicSequence(CensoredSequenceActor)
+```
+
+**함수 3: On<EventName>SequenceFinished()** (위 5.2절 참고)
+
+---
+
+## 9. 디버그/테스트 방법
+
+### 9.1 디버그 로그 포맷
+
+**Format**: `[Sequence] [Context] State=[State] | Action=[Action] | Variables=[Key=Value]`
+
+**예시**:
+```
+[Sequence] <EventName> State=Triggered | Action=Start
+[Sequence] <EventName> State=InProgress | Frame=120 | Duration=10.0
+[Sequence] <EventName> State=Completed | Action=Finished
+[Sequence] <EventName> State=Cancelled | Action=Skipped
+[Cinematic] System State=Enabled | ReferencesCount=3
+
+구체적 예시 (Room 구현 시):
+[Sequence] CensoredEvent State=Triggered | Action=Start
+[Sequence] CensoredEvent State=InProgress | Frame=120 | Duration=10.0
+[Sequence] CensoredEvent State=Completed | Action=Finished
+[Cinematic] ERROR DoorActorRef=Invalid | System=Disabled
+```
+
+**Blueprint 구현**:
+```
+[Print String]
+  Text: Format Text("[Sequence] {Name} State={State} | Action={Action}")
+  Name: "<EventName>"  // 예: "CensoredEvent"
+  State: <EventName>EventState
+  Action: "Start"
+  Duration: 5.0
+  Color: Cyan
+```
+
+---
+
+### 9.2 치트 커맨드
+
+**콘솔 커맨드**:
+```
+DebugPlaySequence [SequenceName]
+  예: DebugPlaySequence CensoredEvent
+  효과: 시퀀스 즉시 재생
+
+DebugStopSequence
+  예: DebugStopSequence
+  효과: 현재 재생 중인 시퀀스 중단
+
+DebugSkipSequence
+  예: DebugSkipSequence
+  효과: 시퀀스 마지막 프레임으로 스킵
+
+DebugListCinematicReferences
+  예: DebugListCinematicReferences
+  출력: [Door: Valid], [Ceiling: Valid], [Eye: Invalid]
+```
+
+**Blueprint 치트**:
+```
+Function: Debug_TriggerCensoredEvent()
+  Input: F5 (Keyboard)
+  ↓
+[Function Call] TriggerCensoredEvent()
+[Print String] "Cheat: Censored Event Triggered"
+
+Function: Debug_StopSequence()
+  Input: F6 (Keyboard)
+  ↓
+[Function Call] CancelCinematicSequence()
+```
+
+---
+
+### 9.3 시퀀스 테스트
+
+**에디터 테스트**:
+```
+1. Sequencer 창에서 재생 (단독 테스트, Placeholder 확인)
+2. Level에 배치 후 PIE (통합 테스트)
+3. 입력 복원 확인 (시퀀스 종료 후 WASD 입력)
+4. 카메라 복원 확인 (시퀀스 종료 후 마우스 시점)
+5. 참조 누락 테스트 (Actor Tag 제거 후 에러 로그 확인)
+```
+
+**자동화 테스트** (Optional):
+```
+1. 시퀀스 재생 시작
+2. 입력 차단 확인 (Input Mode == UIOnly)
+3. 시퀀스 재생 대기
+4. 시퀀스 종료 확인 (State == Completed)
+5. 입력 복원 확인 (Input Mode == GameAndUI)
+6. 참조 유효성 확인 (bCinematicSystemEnabled == true)
+```
+
+---
+
+## 10. 지침 우선순위
+
+### 10.1 충돌 시 우선순위
+
+```
+1. architecture.room-manager.instructions.mdc
+   → Manager가 시퀀스 트리거 권한
+   → Manager가 참조 수집 책임
+
+2. gameplay.state-flags.instructions.mdc
+   → 시퀀스 상태를 EEventState로 관리
+
+3. gameplay.probability-system.instructions.mdc
+   → 확률 결과(Censored)에 따라 시퀀스 트리거
+
+4. audio.layered-stack.instructions.mdc
+   → 시퀀스 시작 전 오디오 정리
+
+5. cinematic.event-sequence.instructions.mdc (현재 문서)
+   → 시퀀스 구체적 구현
+```
+
+---
+
+## 11. 예시: Room1 Censored Event 전체 흐름
+
+### 11.1 BeginPlay 초기화
+
+```
+Event BeginPlay
+  [Function Call] InitializeRoom()
+    ↓ 내부에서
+    [Function Call] CollectCinematicReferences()
+      ↓
+      [Branch] All references valid?
+        Yes → bCinematicSystemEnabled = true
+        No → bCinematicSystemEnabled = false, 에러 로그
+```
+
+---
+
+### 11.2 트리거 조건
+
+```
+Function: HandleGiftBoxInteraction()
+  [Function Call] RollGiftBoxResult() → Result
+  [Switch on Enum] Result
+    Censored ↓
+      [Function Call] TriggerCensoredEvent()
+```
+
+---
+
+### 11.3 시퀀스 재생
+
+```
+Function: TriggerCensoredEvent()
+  [Branch] bCensoredTriggered? → Return (중복 방지)
+  [Branch] bCinematicSystemEnabled? → Return (참조 확인)
+  [Set] bCensoredTriggered = true
+  ↓
+  [Function Call] RemoveAllAudioLayers("CatCry", false)
+  ↓
+  [Function Call] PlayCinematicSequence(CensoredSequenceActor)
+    ↓
+  [Set Input Mode UI Only]
+  [Play] SequencePlayer
+  [Bind] OnFinished → OnCensoredSequenceFinished
+```
+
+---
+
+### 11.4 시퀀스 완료
+
+```
+Function: OnCensoredSequenceFinished()
+  [Set] CensoredEventState = Completed
+  ↓
+  [Set Input Mode Game And UI] (필수!)
+  ↓
+  [Call] OnCensoredEventCompleted (Dispatcher)
+  ↓
+  [Function Call] TriggerHiddenEnding()
+```
+
+---
